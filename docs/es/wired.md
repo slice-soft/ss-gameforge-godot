@@ -267,7 +267,7 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `player_id` | `0` | De quién son los bindings que se muestran. Cambiarlo reconstruye la lista. |
 | `slots` | `2` | Columnas de ranuras. Una acción con `max_bindings` menor muestra menos. |
 | `categories` | todas | Solo estas categorías, en este orden. |
-| `conflict_policy` | `WARN` | `WARN` deja ambos y muestra un aviso; `SWAP` le da a las otras acciones el binding que tenía la ranura. |
+| `conflict_policy` | `SWAP` | `SWAP` le da a la ranura en conflicto el binding que tenía esta ranura (y vacía cualquier otro conflicto), así una entrada siempre hace una sola cosa. `WARN` deja ambos y muestra un aviso. Los dos cubren otras acciones y las otras ranuras o el otro lado de la misma acción. |
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |
 | `focus_on_show` | `true` | Enfoca la primera ranura al mostrarse, para navegar con mando. |

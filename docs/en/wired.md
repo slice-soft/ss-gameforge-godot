@@ -259,7 +259,7 @@ slot of an action (bindings fill in order) and hides actions with
 | `player_id` | `0` | Whose bindings are shown. Changing it rebuilds the list. |
 | `slots` | `2` | Slot columns. An action with a lower `max_bindings` shows fewer. |
 | `categories` | all | Only these categories, in this order. |
-| `conflict_policy` | `WARN` | `WARN` keeps both and shows a warning; `SWAP` gives the other actions the binding the slot had before. |
+| `conflict_policy` | `SWAP` | `SWAP` gives the clashing slot the binding this slot had before (and clears any extra clash), so one input always does one thing. `WARN` keeps both and shows a warning. Both cover other actions and the other slots or side of the same action. |
 | `listen_timeout` | `5.0` | Seconds before a capture gives up (`0` = never). |
 | `auto_save` / `save_path` | `true` / default file | Save every change with `save_all_profiles()`. |
 | `focus_on_show` | `true` | Focus the first slot when shown, for gamepad navigation. |
