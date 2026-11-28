@@ -26,6 +26,7 @@ caja de diálogo en pantalla o un globo sobre un personaje, en 2D o en 3D
 - `@export layout`: `SCREEN` (caja abajo) o `BUBBLE` (globo).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` o `NONE`.
 - `DialogueView3D` es un globo `Node3D` que envuelve un `DialogueView`.
+- `text_processor`: `Callable` opcional para convertir tu propio marcado en BBCode antes de mostrar una línea.
 - `DialogueSpeaker` da a una línea nombre, retrato y voz; `get_speaker()` devuelve el actual.
 - Las etiquetas `[wait]`, `[speed]` y `[emit]` dentro de una línea pausan, cambian la velocidad o lanzan `dialogue_event(name)`.
 - Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
@@ -262,6 +263,23 @@ cámara, un sonido, cambiar el retrato. El nombre es texto libre, así que
   `[lb]wait]`.
 
 `DialogueView3D` también reenvía `dialogue_event`.
+
+### Tu propio marcado: `text_processor`
+
+`text_processor` es un `Callable` opcional que recibe cada línea después de la
+traducción y antes de leer las etiquetas de arriba, y devuelve el texto a
+mostrar. Úsalo para un marcado propio, como un alfabeto inventado dibujado con
+una fuente propia:
+
+```gdscript
+# [runa]hola[/runa] -> el mismo texto con la fuente de runas
+$DialogueView.text_processor = func(line: String) -> String:
+	return line.replace("[runa]", "[font=res://fonts/runas.ttf]").replace("[/runa]", "[/font]")
+```
+
+Las fuentes que ponen sus glifos en el Área de Uso Privado de Unicode (U+E000 en
+adelante) funcionan con las etiquetas. Deja `[wait]`, `[speed]` y `[emit]` fuera
+de tus bloques si tu procesador reescribe el texto dentro de ellos.
 
 ## Uso: historial y volver atrás
 

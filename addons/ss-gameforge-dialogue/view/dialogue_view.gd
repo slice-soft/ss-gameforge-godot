@@ -55,13 +55,21 @@ enum InputMode {
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
 
+## Optional: called with each line after translation and before the inline tags
+## are read; returns the text to show. Use it for your own markup, e.g. a
+## transliterator that turns [myscript]...[/myscript] into a custom font.
+var text_processor: Callable
+
 const _GROUP := &"ss_gameforge_dialogue_views"
 ## Pause of a [wait] tag written without a value, in seconds.
 const DEFAULT_WAIT := 0.5
 # Inline tags: [wait], [wait=s], [speed=x], [/speed], [emit=name].
 const _TAG_PATTERN := "\\[(?:(wait|speed|emit)(?:=([^\\]]*))?|(/speed))\\]"
-# Stands in for a tag while Godot parses the BBCode, to learn where it falls.
-const _MARK := "\uE000"
+# Stand in for a tag while Godot parses the BBCode, to learn where it falls:
+# Unicode noncharacters, never used by text or fonts (unlike the Private Use
+# Area, where custom scripts live). The first one absent from the line is used.
+const _MARK_FIRST := 0xFDD0
+const _MARK_LAST := 0xFDEF
 static var _hidden_by_code := false
 static var _hidden_by_hold := false
 
@@ -316,7 +324,10 @@ func _start_dialogue() -> void:
 func _line_text(index: int) -> String:
 	var key := _resource.dialogues[index]
 	var line := tr(key) if _resource.use_translation else key
-	return line.replace("\\n", "\n")
+	line = line.replace("\\n", "\n")
+	if text_processor.is_valid():
+		line = String(text_processor.call(line))
+	return line
 
 
 func _show_line() -> void:
@@ -573,13 +584,17 @@ func _strip_tags(line: String) -> String:
 	var found := _tag_regex.search_all(line)
 	if found.is_empty():
 		return line
+	var mark := _free_mark(line)
+	if mark == "":
+		push_warning("DialogueView: inline tags ignored, the line uses every marker character.")
+		return line
 	var marked := ""
 	var clean := ""
 	var from := 0
 	var kinds: Array[Dictionary] = []
 	for m in found:
 		var piece := line.substr(from, m.get_start() - from)
-		marked += piece + _MARK
+		marked += piece + mark
 		clean += piece
 		from = m.get_end()
 		kinds.append(_tag_mark(m))
@@ -590,14 +605,22 @@ func _strip_tags(line: String) -> String:
 	var n := 0
 	var seen := 0
 	for i in parsed.length():
-		if parsed[i] == _MARK:
+		if parsed[i] == mark:
 			if not kinds[n].is_empty():
-				var mark := kinds[n]
-				mark["at"] = i - seen
-				_marks.append(mark)
+				var tag := kinds[n]
+				tag["at"] = i - seen
+				_marks.append(tag)
 			n += 1
 			seen += 1
 	return clean
+
+
+static func _free_mark(line: String) -> String:
+	for code in range(_MARK_FIRST, _MARK_LAST + 1):
+		var c := char(code)
+		if not line.contains(c):
+			return c
+	return ""
 
 
 # What a matched tag does; empty for one with an unusable value.

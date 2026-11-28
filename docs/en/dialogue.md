@@ -26,6 +26,7 @@ dialogue box or a speech bubble over a character, in 2D or 3D
 - `@export layout`: `SCREEN` (bottom box) or `BUBBLE` (speech bubble).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` or `NONE`.
 - `DialogueView3D` is a `Node3D` speech bubble wrapping a `DialogueView`.
+- `text_processor`: optional `Callable` to turn your own markup into BBCode before showing a line.
 - `DialogueSpeaker` gives a line a name, portrait and voice; `get_speaker()` returns the current one.
 - Inline tags `[wait]`, `[speed]` and `[emit]` pause, change speed or fire `dialogue_event(name)` mid-line.
 - Signals: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
@@ -257,6 +258,22 @@ works too; split it yourself.
   out of the text with a warning. To show a tag as text, write `[lb]wait]`.
 
 `DialogueView3D` forwards `dialogue_event` too.
+
+### Your own markup: `text_processor`
+
+`text_processor` is an optional `Callable` that gets each line after translation
+and before the tags above are read, and returns the text to show. Use it for
+markup of your own, such as a made-up script drawn with a custom font:
+
+```gdscript
+# [rune]hello[/rune] -> the same text in the runes font
+$DialogueView.text_processor = func(line: String) -> String:
+	return line.replace("[rune]", "[font=res://fonts/runes.ttf]").replace("[/rune]", "[/font]")
+```
+
+Fonts that place their glyphs in Unicode's Private Use Area (U+E000 and up)
+work with the inline tags. Keep `[wait]`, `[speed]` and `[emit]` outside your
+own blocks if your processor rewrites the text inside them.
 
 ## Usage: history and going back
 

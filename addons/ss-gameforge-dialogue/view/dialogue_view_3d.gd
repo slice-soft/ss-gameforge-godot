@@ -34,6 +34,12 @@ const _VIEW_SCENE := preload("res://addons/ss-gameforge-dialogue/scenes/dialogue
 @export var history: DialogueHistory
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
+## Optional line processor. See DialogueView.text_processor.
+var text_processor: Callable:
+	set(value):
+		text_processor = value
+		if _view != null:
+			_view.text_processor = value
 
 @export_group("Sprite")
 ## World units per bubble pixel.
@@ -89,6 +95,7 @@ func _ready() -> void:
 	_view.hide_action = hide_action
 	_view.history = history
 	_view.voice_bus = voice_bus
+	_view.text_processor = text_processor
 	_viewport.add_child(_view)
 	history = _view.history
 	_view.set_anchors_preset(Control.PRESET_TOP_LEFT)
