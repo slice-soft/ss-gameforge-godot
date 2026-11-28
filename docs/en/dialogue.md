@@ -26,8 +26,10 @@ dialogue box or a speech bubble over a character, in 2D or 3D
 - `@export layout`: `SCREEN` (bottom box) or `BUBBLE` (speech bubble).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` or `NONE`.
 - `DialogueView3D` is a `Node3D` speech bubble wrapping a `DialogueView`.
+- Mixed fonts and custom scripts (Private Use Area fonts) in one line; `text_processor` turns your own markup into BBCode.
 - `DialogueSpeaker` gives a line a name, portrait and voice; `get_speaker()` returns the current one.
-- Signals: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_finished`.
+- Inline tags `[wait]`, `[speed]` and `[emit]` pause, change speed or fire `dialogue_event(name)` mid-line.
+- Signals: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
 - `@export skip_action` is the input action that skips typing or advances. Defaults to `ui_accept`.
 - `DialogueResource` holds the lines and every timing/animation setting.
 - `DialogueConstants.AdvanceMode`: `AUTO`, `MANUAL`, `HYBRID`.
@@ -215,6 +217,81 @@ Skipping a line completes it silently.
 
 For anything else per character — mouth flaps, your own sound system — connect
 `character_typed(character)`, emitted for each character as it is revealed.
+
+## Usage: pauses, speed and events inside a line
+
+Write these tags inside a line. They act while it types and never show on
+screen or in the history:
+
+| Tag | Does |
+|---|---|
+| `[wait=0.8]` | Pauses typing there for 0.8 s. `[wait]` alone pauses 0.5 s. |
+| `[speed=2]...[/speed]` | Types that part 2× faster; `0.5` is half speed. `[/speed]` goes back to normal. |
+| `[emit=name]` | Emits `dialogue_event("name")` when typing reaches that point. |
+
+```gdscript
+resource.dialogues = [
+	"Wait...[wait=0.8] did you hear that?[emit=thunder]",
+	"[speed=0.3]Very... slowly...[/speed] NOW FAST!",
+]
+
+func _ready() -> void:
+	$DialogueView.dialogue_event.connect(_on_dialogue_event)
+
+func _on_dialogue_event(event_name: String) -> void:
+	match event_name:
+		"thunder":
+			$Camera.shake()
+			$Thunder.play()
+```
+
+`[emit]` is for anything the game should do at that exact word: a camera shake,
+a sound, a change of portrait. The name is free text, so `[emit=face:angry]`
+works too; split it yourself.
+
+- Tags mix with BBCode (`[b]Run[/b][wait] now!`) and work in translated text,
+  so translators can move the pauses where their language needs them.
+- Skipping a line shows it whole at once and emits the events it had not
+  reached yet, in order, so the game never misses one. Going `back()` to a
+  line does not emit its events again.
+- A tag with an unusable value (`[wait=x]`, `[speed=0]`, `[emit=]`) is taken
+  out of the text with a warning. To show a tag as text, write `[lb]wait]`.
+
+`DialogueView3D` forwards `dialogue_event` too.
+
+## Usage: custom scripts and mixed fonts
+
+A line can mix fonts: part in your game's font, part in another one, such as an
+invented alphabet (runes, an alien or ancient script, a constructed language).
+The fonts can also draw their glyphs in Unicode's Private Use Area (U+E000 and
+up), which is where most custom-script fonts put them. Typing, voice blips,
+`character_typed` and the inline tags all work across the font changes.
+
+With BBCode alone:
+
+```gdscript
+"The sign reads: [font=res://fonts/runes.ttf]hello traveller[/font]"
+```
+
+### Your own markup: `text_processor`
+
+To write `[rune]...[/rune]` instead of the full BBCode, or to convert the text
+(a transliterator from your language to the script's glyphs), set
+`text_processor`. It is an optional `Callable` that gets each line after
+translation and before the inline tags are read, and returns the text to show:
+
+```gdscript
+# [rune]hello[/rune] -> the same text in the runes font
+$DialogueView.text_processor = func(line: String) -> String:
+	return line.replace("[rune]", "[font=res://fonts/runes.ttf]").replace("[/rune]", "[/font]")
+```
+
+- Keep `[wait]`, `[speed]` and `[emit]` outside your own blocks if your
+  processor rewrites the text inside them.
+- If the script's glyphs look small next to your main font, the font draws
+  them small: scale them in the font itself, or wrap the block in
+  `[font_size=30]...[/font_size]` from the processor.
+- `DialogueView3D` has `text_processor` too.
 
 ## Usage: history and going back
 

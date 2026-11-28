@@ -12,6 +12,8 @@ signal line_changed(index: int)
 signal dialogue_finished
 ## Emitted for each character revealed while a line types.
 signal character_typed(character: String)
+## Emitted when typing reaches an [emit=name] tag. See DialogueView.dialogue_event.
+signal dialogue_event(event_name: String)
 
 const _VIEW_SCENE := preload("res://addons/ss-gameforge-dialogue/scenes/dialogue_view.tscn")
 
@@ -32,6 +34,12 @@ const _VIEW_SCENE := preload("res://addons/ss-gameforge-dialogue/scenes/dialogue
 @export var history: DialogueHistory
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
+## Optional line processor. See DialogueView.text_processor.
+var text_processor: Callable:
+	set(value):
+		text_processor = value
+		if _view != null:
+			_view.text_processor = value
 
 @export_group("Sprite")
 ## World units per bubble pixel.
@@ -87,6 +95,7 @@ func _ready() -> void:
 	_view.hide_action = hide_action
 	_view.history = history
 	_view.voice_bus = voice_bus
+	_view.text_processor = text_processor
 	_viewport.add_child(_view)
 	history = _view.history
 	_view.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -98,6 +107,7 @@ func _ready() -> void:
 	)
 	_view.line_changed.connect(line_changed.emit)
 	_view.character_typed.connect(character_typed.emit)
+	_view.dialogue_event.connect(dialogue_event.emit)
 	_view.dialogue_finished.connect(func():
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		dialogue_finished.emit()

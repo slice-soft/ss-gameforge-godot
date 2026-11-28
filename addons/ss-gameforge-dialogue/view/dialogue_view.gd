@@ -12,6 +12,9 @@ signal bubble_resized(size: Vector2)
 ## Emitted for each character revealed while a line types (not when a skip
 ## completes it). Use it for your own effects: mouth flaps, custom sounds.
 signal character_typed(character: String)
+## Emitted when typing reaches an [emit=name] tag in a line. Skipping a line
+## emits the tags it had not reached yet, in order, so game state never misses one.
+signal dialogue_event(event_name: String)
 
 ## How the box is laid out.
 enum Layout {
@@ -52,7 +55,21 @@ enum InputMode {
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
 
+## Optional: called with each line after translation and before the inline tags
+## are read; returns the text to show. Use it for your own markup, e.g. a
+## transliterator that turns [myscript]...[/myscript] into a custom font.
+var text_processor: Callable
+
 const _GROUP := &"ss_gameforge_dialogue_views"
+## Pause of a [wait] tag written without a value, in seconds.
+const DEFAULT_WAIT := 0.5
+# Inline tags: [wait], [wait=s], [speed=x], [/speed], [emit=name].
+const _TAG_PATTERN := "\\[(?:(wait|speed|emit)(?:=([^\\]]*))?|(/speed))\\]"
+# Stand in for a tag while Godot parses the BBCode, to learn where it falls:
+# Unicode noncharacters, never used by text or fonts (unlike the Private Use
+# Area, where custom scripts live). The first one absent from the line is used.
+const _MARK_FIRST := 0xFDD0
+const _MARK_LAST := 0xFDEF
 static var _hidden_by_code := false
 static var _hidden_by_hold := false
 
@@ -81,6 +98,16 @@ var _voice: AudioStreamPlayer
 # Revealed characters of the current line, and how many counted for the voice.
 var _revealed: int = 0
 var _voiced: int = 0
+# Inline tags of the current line: {"at": visible index, "kind": "wait" |
+# "speed" | "emit", "value"}, in order.
+var _marks: Array[Dictionary] = []
+# Emit tags of the current line not reached yet.
+var _pending_events: PackedStringArray = []
+static var _tag_regex: RegEx
+# Last line given to _parse_tags and its text without tags, so laying out the
+# same line twice (open, then show) parses and warns once.
+var _parsed_from: String = ""
+var _parsed_clean: String = ""
 
 
 func _ready() -> void:
@@ -153,6 +180,7 @@ func back() -> bool:
 		_current_tween.kill()
 		_current_tween = null
 	_timer.stop()
+	_pending_events.clear()
 	_idx -= 1
 	_set_line(_idx)
 	_state = _State.TYPING
@@ -203,6 +231,7 @@ func skip() -> bool:
 			if _current_tween != null:
 				_current_tween.kill()
 				_current_tween = null
+			_flush_events()
 			_on_line_typed()
 			return true
 		_State.HOLDING:
@@ -295,7 +324,10 @@ func _start_dialogue() -> void:
 func _line_text(index: int) -> String:
 	var key := _resource.dialogues[index]
 	var line := tr(key) if _resource.use_translation else key
-	return line.replace("\\n", "\n")
+	line = line.replace("\\n", "\n")
+	if text_processor.is_valid():
+		line = String(text_processor.call(line))
+	return line
 
 
 func _show_line() -> void:
@@ -310,15 +342,59 @@ func _show_line() -> void:
 		history.add(_current_line, _resource, _idx, _speaker, _name_label.text if _name_label.visible else "")
 	line_changed.emit(_idx)
 
-	var duration := maxf(0.01, _resource.text_speed * float(_current_line_visible_length))
 	_revealed = 0
 	_voiced = 0
-	_current_tween = create_tween()
-	_current_tween.tween_method(_reveal, 0.0, float(_current_line_visible_length), duration)
+	_pending_events.clear()
+	for mark in _marks:
+		if mark["kind"] == "emit":
+			_pending_events.append(mark["value"])
+	_current_tween = _build_typing_tween()
 	_current_tween.finished.connect(func():
 		_current_tween = null
 		_on_line_typed()
 	)
+
+
+# Types the line segment by segment: each tag splits it, and changes the
+# speed, pauses or emits its event when typing reaches it.
+func _build_typing_tween() -> Tween:
+	var tween := create_tween()
+	var at := 0
+	var speed := 1.0
+	var steps := 0
+	for mark in _marks + [{"at": _current_line_visible_length, "kind": "end", "value": null}]:
+		var to: int = mark["at"]
+		if to > at:
+			tween.tween_method(_reveal, float(at), float(to), _resource.text_speed * float(to - at) / speed)
+			steps += 1
+			at = to
+		match mark["kind"]:
+			"speed":
+				speed = mark["value"]
+			"wait":
+				tween.tween_interval(mark["value"])
+				steps += 1
+			"emit":
+				tween.tween_callback(_emit_next_event)
+				steps += 1
+	if steps == 0:
+		# An empty line still takes a moment, like before tags existed.
+		tween.tween_interval(0.01)
+	return tween
+
+
+func _emit_next_event() -> void:
+	if _pending_events.is_empty():
+		return
+	var event_name := _pending_events[0]
+	_pending_events.remove_at(0)
+	dialogue_event.emit(event_name)
+
+
+# Emits the events of a skipped line that typing had not reached.
+func _flush_events() -> void:
+	while not _pending_events.is_empty():
+		_emit_next_event()
 
 
 # Tween step: reveals up to `amount` characters, signalling each new one.
@@ -374,6 +450,7 @@ func _finish_dialogue() -> void:
 	if _current_tween != null:
 		_current_tween.kill()
 		_current_tween = null
+	_pending_events.clear()
 	_animate_box(
 		Vector2.ZERO,
 		_resource.close_time,
@@ -471,7 +548,7 @@ func _animate_box(
 func _set_line(index: int) -> void:
 	_speaker = _resource.get_speaker(index)
 	_apply_speaker()
-	_set_current_line(_line_text(index))
+	_set_current_line(_parse_tags(_line_text(index)))
 
 
 # Shows the current speaker's name and portrait, or hides them.
@@ -487,6 +564,85 @@ func _apply_speaker() -> void:
 	_name_label.add_theme_color_override("font_color", color)
 	_portrait.texture = _speaker.portrait if _speaker != null else null
 	_portrait.visible = _portrait.texture != null
+
+
+# Takes the inline tags out of `line` into _marks and returns the text to show.
+# Each tag's position is counted on the text as Godot parses it, so BBCode
+# around it never shifts it.
+func _parse_tags(line: String) -> String:
+	if line == _parsed_from:
+		return _parsed_clean
+	_parsed_from = line
+	_parsed_clean = _strip_tags(line)
+	return _parsed_clean
+
+
+func _strip_tags(line: String) -> String:
+	_marks.clear()
+	if _tag_regex == null:
+		_tag_regex = RegEx.create_from_string(_TAG_PATTERN)
+	var found := _tag_regex.search_all(line)
+	if found.is_empty():
+		return line
+	var mark := _free_mark(line)
+	if mark == "":
+		push_warning("DialogueView: inline tags ignored, the line uses every marker character.")
+		return line
+	var marked := ""
+	var clean := ""
+	var from := 0
+	var kinds: Array[Dictionary] = []
+	for m in found:
+		var piece := line.substr(from, m.get_start() - from)
+		marked += piece + mark
+		clean += piece
+		from = m.get_end()
+		kinds.append(_tag_mark(m))
+	marked += line.substr(from)
+	clean += line.substr(from)
+	_label.text = marked
+	var parsed := _label.get_parsed_text()
+	var n := 0
+	var seen := 0
+	for i in parsed.length():
+		if parsed[i] == mark:
+			if not kinds[n].is_empty():
+				var tag := kinds[n]
+				tag["at"] = i - seen
+				_marks.append(tag)
+			n += 1
+			seen += 1
+	return clean
+
+
+static func _free_mark(line: String) -> String:
+	for code in range(_MARK_FIRST, _MARK_LAST + 1):
+		var c := char(code)
+		if not line.contains(c):
+			return c
+	return ""
+
+
+# What a matched tag does; empty for one with an unusable value.
+static func _tag_mark(m: RegExMatch) -> Dictionary:
+	if m.get_string(3) != "":
+		return {"kind": "speed", "value": 1.0}
+	var kind := m.get_string(1)
+	var value := m.get_string(2).strip_edges()
+	match kind:
+		"wait":
+			if value == "":
+				return {"kind": "wait", "value": DEFAULT_WAIT}
+			if value.is_valid_float() and value.to_float() >= 0.0:
+				return {"kind": "wait", "value": value.to_float()}
+		"speed":
+			if value.is_valid_float() and value.to_float() > 0.0:
+				return {"kind": "speed", "value": value.to_float()}
+		"emit":
+			if value != "":
+				return {"kind": "emit", "value": value}
+	push_warning("DialogueView: ignored inline tag '%s'." % m.get_string())
+	return {}
 
 
 func _set_current_line(line: String) -> void:
@@ -552,6 +708,10 @@ func _pivot() -> Vector2:
 func _clear_current_line() -> void:
 	_speaker = null
 	_apply_speaker()
+	_marks.clear()
+	_pending_events.clear()
+	_parsed_from = ""
+	_parsed_clean = ""
 	_current_line = ""
 	_current_line_visible_length = 0
 	_label.text = ""
