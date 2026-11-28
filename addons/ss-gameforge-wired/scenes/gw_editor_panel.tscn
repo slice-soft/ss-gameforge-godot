@@ -156,6 +156,16 @@ horizontal_alignment = 2
 [node name="PropCategory" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
 layout_mode = 2
 
+[node name="MapsTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+layout_mode = 2
+text = "Maps"
+horizontal_alignment = 2
+
+[node name="PropMaps" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+layout_mode = 2
+tooltip_text = "Action maps (contexts) this action belongs to, comma separated, e.g. Gameplay, Vehicle. Empty = always read."
+placeholder_text = "Gameplay, UI..."
+
 [node name="TypeTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Type"

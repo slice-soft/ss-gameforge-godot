@@ -40,6 +40,9 @@ enum ConflictPolicy {
 			refresh()
 ## Only these categories, in this order. Empty = every category.
 @export var categories: Array[String] = []
+## Only actions in one of these action maps (actions with no map always show).
+## Empty = every map.
+@export var maps: Array[String] = []
 ## Show actions with allow_rebind = false, disabled.
 @export var show_locked_actions: bool = false
 @export var conflict_policy: ConflictPolicy = ConflictPolicy.SWAP
@@ -268,6 +271,8 @@ func _grouped_actions(player: GWPlayer) -> Dictionary:
 			continue
 		if not categories.is_empty() and not categories.has(action.category):
 			continue
+		if not _in_shown_maps(action):
+			continue
 		if not groups.has(action.category):
 			groups[action.category] = []
 		groups[action.category].append(action)
@@ -389,15 +394,28 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 		_set_status(tr(text) % ", ".join(names))
 
 
-# Every other slot of this player (other actions, or another slot or side of the
-# same action) holding the input just captured.
+func _in_shown_maps(action: GWAction) -> bool:
+	if maps.is_empty() or action.maps.is_empty():
+		return true
+	for m in action.maps:
+		if maps.has(m):
+			return true
+	return false
+
+
+# Every other slot of this player (other actions that can be in use at the same
+# time, or another slot or side of the same action) holding the input just
+# captured. Actions in maps that never overlap may share an input.
 func _clashes(info: Dictionary) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var player := _player()
 	if player == null or _captured == null:
 		return found
+	var mine: GWAction = player.actions.get(info["action"])
 	for other_name in player.actions:
 		var other: GWAction = player.actions[other_name]
+		if mine != null and other != mine and not mine.shares_map_with(other):
+			continue
 		for negative in [false, true]:
 			var list := other.negative_bindings if negative else other.bindings
 			for i in list.size():

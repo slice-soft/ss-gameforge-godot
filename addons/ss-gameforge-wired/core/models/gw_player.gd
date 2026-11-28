@@ -9,6 +9,8 @@ signal action_rebound(action_name: String)
 ## The player pressed something on a different device than last time
 ## (-1 = keyboard/mouse). Use it to swap on-screen prompts.
 signal active_device_changed(device_id: int)
+## An action map was enabled or disabled for this player.
+signal map_toggled(map_name: String, enabled: bool)
 
 ## Unique identifier for this player.
 var player_id: int = 0
@@ -38,6 +40,11 @@ var _last_event: InputEvent = null
 var _last_event_pressed: Array[String] = []
 var _last_event_released: Array[String] = []
 var _warned_missing: Dictionary = {}
+# Maps turned off for this player (map_name -> true). Every map starts enabled.
+var _disabled_maps: Dictionary = {}
+# Actions turned on (by a map) while their input was held: their release is
+# not an edge, since their press never was one.
+var _swallow_release: Dictionary = {}
 
 
 # --- Device API ---
@@ -96,11 +103,61 @@ func owns_device(device_id: int) -> bool:
 	return accepts_any_gamepad and free_gamepads_source.call().has(device_id)
 
 
+# --- Action maps ---
+
+## Enables or disables an action map (context) for this player. Actions only
+## in disabled maps read as released: not pressed, strength and axis 0, no
+## just_pressed / just_released. Toggling never fires edges by itself: an input
+## held while its map turns on counts only once it is pressed again.
+func set_map_enabled(map_name: String, enabled: bool) -> void:
+	if is_map_enabled(map_name) == enabled:
+		return
+	if enabled:
+		_disabled_maps.erase(map_name)
+	else:
+		_disabled_maps[map_name] = true
+	_resync_held()
+	map_toggled.emit(map_name, enabled)
+
+
+## True unless map_name was disabled for this player.
+func is_map_enabled(map_name: String) -> bool:
+	return not _disabled_maps.has(map_name)
+
+
+## Enables the given maps and disables every other map this player's actions
+## use. Handy to switch context: enable_only_maps(["UI"]) while a menu is open.
+func enable_only_maps(map_names: Array) -> void:
+	for m in get_map_names():
+		set_map_enabled(m, map_names.has(m))
+	for m in map_names:
+		set_map_enabled(m, true)
+
+
+## Every map used by this player's actions, sorted.
+func get_map_names() -> Array[String]:
+	var found: Dictionary = {}
+	for a_name in actions:
+		for m in (actions[a_name] as GWAction).maps:
+			found[m] = true
+	var names: Array[String] = []
+	names.assign(found.keys())
+	names.sort()
+	return names
+
+
+## True if the named action is read right now: it belongs to no map, or to at
+## least one enabled map.
+func is_action_enabled(action_name: String) -> bool:
+	var action: GWAction = actions.get(action_name)
+	return action != null and _action_enabled(action)
+
+
 # --- Gameplay API ---
 
 ## Returns true if the named action is currently held by this player.
 func is_action_pressed(action_name: String) -> bool:
-	var action := _get_action(action_name)
+	var action := _get_enabled_action(action_name)
 	if action == null:
 		return false
 	return action.is_pressed(get_active_device_ids())
@@ -108,7 +165,7 @@ func is_action_pressed(action_name: String) -> bool:
 
 ## Returns the current strength [0.0, 1.0] of the named action for this player.
 func get_action_strength(action_name: String) -> float:
-	var action := _get_action(action_name)
+	var action := _get_enabled_action(action_name)
 	if action == null:
 		return 0.0
 	return action.get_strength(get_active_device_ids())
@@ -116,7 +173,7 @@ func get_action_strength(action_name: String) -> float:
 
 ## For AXIS actions: returns net value in [-1.0, 1.0].
 func get_action_axis(action_name: String) -> float:
-	var action := _get_action(action_name)
+	var action := _get_enabled_action(action_name)
 	if action == null:
 		return 0.0
 	return action.get_axis(get_active_device_ids())
@@ -172,14 +229,15 @@ func feed_event(event: InputEvent) -> void:
 	var frames := Vector2i(Engine.get_process_frames(), physics)
 	for a_name in actions:
 		var action: GWAction = actions[a_name]
-		if not action.matches_event(event):
+		if not _action_enabled(action) or not action.matches_event(event):
 			continue
 		var was: bool = _held.get(a_name, false)
 		var now := action.is_active(devs)
 		if now and not was:
 			_mark_pressed(a_name, frames)
 		elif was and not now:
-			_mark_released(a_name, frames)
+			if not _swallow_release.erase(a_name):
+				_mark_released(a_name, frames)
 		elif not now and event is InputEventMouseButton and event.is_pressed():
 			# Wheel "buttons" never read as held: count the press itself.
 			_mark_pressed(a_name, frames)
@@ -189,6 +247,7 @@ func feed_event(event: InputEvent) -> void:
 ## Forgets all held/edge state. Called when bindings or devices change under it.
 func clear_input_state() -> void:
 	_held.clear()
+	_swallow_release.clear()
 	_pressed_frames.clear()
 	_released_frames.clear()
 	_last_event = null
@@ -243,13 +302,18 @@ func clear_action_bindings(action_name: String) -> void:
 
 
 ## Returns all actions whose bindings conflict with the given event.
-## exclude_action is excluded from the search (typically the action being rebound).
+## exclude_action is excluded from the search (typically the action being
+## rebound), and so are actions that never share a map with it: Space can be
+## "jump" in Gameplay and "accept" in UI at the same time.
 func find_conflicts(event: InputEvent, exclude_action: String = "") -> Array[GWAction]:
 	var conflicts: Array[GWAction] = []
+	var excluded: GWAction = actions.get(exclude_action)
 	for a_name in actions:
 		if a_name == exclude_action:
 			continue
 		var action: GWAction = actions[a_name]
+		if excluded != null and not excluded.shares_map_with(action):
+			continue
 		if action.conflicts_with_event(event):
 			conflicts.append(action)
 	return conflicts
@@ -304,6 +368,44 @@ func apply_dict(d: Dictionary) -> void:
 
 
 # --- Private ---
+
+func _action_enabled(action: GWAction) -> bool:
+	if action.maps.is_empty():
+		return true
+	for m in action.maps:
+		if not _disabled_maps.has(m):
+			return true
+	return false
+
+
+# The action if it exists and its map is on; null (no warning) when it is off.
+func _get_enabled_action(action_name: String) -> GWAction:
+	var action := _get_action(action_name)
+	if action == null or not _action_enabled(action):
+		return null
+	return action
+
+
+# After a map toggle: disabled actions read as released, enabled ones take the
+# state their inputs are in now. Pending edges are dropped either way, so a
+# toggle never reads as a press or a release.
+func _resync_held() -> void:
+	var devs := get_active_device_ids()
+	for a_name in actions:
+		var action: GWAction = actions[a_name]
+		var was: bool = _held.get(a_name, false)
+		var now := _action_enabled(action) and action.is_active(devs)
+		if now and not was:
+			_swallow_release[a_name] = true
+		elif not now:
+			_swallow_release.erase(a_name)
+		_held[a_name] = now
+		_pressed_frames.erase(a_name)
+		_released_frames.erase(a_name)
+	_last_event = null
+	_last_event_pressed.clear()
+	_last_event_released.clear()
+
 
 func _get_action(action_name: String) -> GWAction:
 	if not actions.has(action_name):

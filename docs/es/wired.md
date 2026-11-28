@@ -30,8 +30,9 @@ plantilla ni a los demás jugadores.
 ## API clave
 
 - `GWInputManager.i` devuelve la instancia activa; `GWInputManager.ensure(root)` la crea.
-- `define_action(name, display_name, bindings, category, max_bindings)` registra una plantilla.
-- `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name)` registra una plantilla de eje.
+- `define_action(name, display_name, bindings, category, max_bindings, maps)` registra una plantilla.
+- `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registra una plantilla de eje.
+- `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` cambian el contexto de entrada (Gameplay, UI, Vehicle).
 - `create_player(player_id, player_name)` clona las plantillas en un jugador nuevo.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -122,6 +123,53 @@ var direction := GWInputManager.i.get_vector(
 	"move_left", "move_right", "move_up", "move_down"
 )
 ```
+
+## Uso: mapas de acciones (contextos)
+
+Un mapa de acciones es un contexto en el que un grupo de acciones tiene
+sentido: `Gameplay`, `UI`, `Vehicle`, `Dialogue`. Pon las acciones en mapas y
+luego enciende y apaga mapas por jugador según cambie el contexto del juego. Un
+menú de pausa, por ejemplo, apaga `Gameplay` para que el personaje no salte
+mientras el jugador elige opciones con los mismos botones.
+
+```gdscript
+var w := GWInputManager.i
+w.define_action("jump", "Saltar", [GWBinding.from_key(KEY_SPACE)], "Movimiento", 2, ["Gameplay"])
+w.define_action("accept", "Aceptar", [GWBinding.from_key(KEY_SPACE)], "Menú", 2, ["UI"])
+w.define_action("pause", "Pausa", [GWBinding.from_key(KEY_ESCAPE)], "Sistema", 2, ["Gameplay", "UI"])
+w.define_action("screenshot", "Captura", [GWBinding.from_key(KEY_F12)])  # sin mapa: siempre activa
+
+func abrir_menu() -> void:
+	GWInputManager.i.enable_only_maps(["UI"])
+
+func cerrar_menu() -> void:
+	GWInputManager.i.enable_only_maps(["Gameplay"])
+```
+
+- Una acción puede estar en varios mapas y se lee mientras **alguno** esté
+  encendido. Una acción sin mapa se lee siempre.
+- Todos los mapas empiezan encendidos. `set_map_enabled(map, enabled,
+  player_id)` enciende o apaga uno; `enable_only_maps(maps, player_id)` deja
+  encendidos exactamente esos. Ambos usan el jugador 0 por defecto; pasa
+  `GWInputManager.ALL_PLAYERS` para todos, o llámalos directo sobre un `GWPlayer`.
+- Una acción con todos sus mapas apagados se lee como suelta:
+  `is_action_pressed()` es false, la fuerza y el eje son 0, y no dispara
+  `just_pressed` / `just_released`.
+- Cambiar de mapa nunca dispara flancos por sí solo. Si Espacio cierra el menú y
+  enciende `Gameplay` mientras sigue presionado, `jump` no se dispara; se
+  dispara en la siguiente pulsación.
+- Los conflictos solo cuentan entre acciones que pueden estar encendidas a la
+  vez. Espacio en `jump` (Gameplay) y `accept` (UI) está bien; Escape en `back`
+  (UI) y `pause` (Gameplay + UI) es conflicto. `rebind_conflict` y la política de
+  conflictos del menú de remapeo siguen esta regla.
+- Remapear funciona con cualquier mapa encendido, y los perfiles guardados
+  conservan los bindings de todas las acciones. Qué mapas están encendidos es
+  estado del juego, así que no se guarda.
+- `is_map_enabled(map, player_id)`, `is_action_enabled(action, player_id)`,
+  `get_map_names()` y la señal `map_toggled(player_id, map, enabled)` te dicen
+  cómo está todo.
+- En un `GWConfig`, cada acción tiene una lista `maps` (el campo **Maps** del
+  panel del editor, separado por comas).
 
 ## Uso: cooperativo local
 
@@ -267,6 +315,7 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `player_id` | `0` | De quién son los bindings que se muestran. Cambiarlo reconstruye la lista. |
 | `slots` | `2` | Columnas de ranuras. Una acción con `max_bindings` menor muestra menos. |
 | `categories` | todas | Solo estas categorías, en este orden. |
+| `maps` | todos | Solo acciones en estos mapas (las acciones sin mapa siempre se muestran). |
 | `conflict_policy` | `SWAP` | Qué pasa cuando la nueva entrada ya está asignada (ver abajo). |
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |

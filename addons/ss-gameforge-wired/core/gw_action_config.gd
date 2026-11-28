@@ -17,6 +17,9 @@ enum ActionType { BUTTON, AXIS }
 @export var description: String = ""
 ## Groups this action in the rebind screen (e.g. "Movement", "Combat").
 @export var category: String = "General"
+## Action maps (contexts) this action belongs to, e.g. ["Gameplay"]. Players
+## read it only while one of them is enabled. Empty = always read.
+@export var maps: PackedStringArray = []
 ## Maximum binding slots per player. 0 = unlimited.
 @export var max_bindings: int = 2
 ## Whether this action is a digital button or an analog axis.

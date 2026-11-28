@@ -28,6 +28,9 @@ var positive_name: String = ""
 var negative_name: String = ""
 ## If false, start_rebind_listen() refuses this action; hide it from your rebind menu.
 var allow_rebind: bool = true
+## Action maps (contexts) this action belongs to, e.g. ["Gameplay"]. A player
+## reads the action only while one of them is enabled. Empty = always read.
+var maps: PackedStringArray = []
 ## Active bindings list (positive direction for AXIS actions).
 var bindings: Array[GWBinding] = []
 ## Axis only — bindings that push toward -1.0.
@@ -167,6 +170,20 @@ func conflicts_with_event(event: InputEvent) -> bool:
 	return false
 
 
+# --- Maps ---
+
+## True if this action can be in use at the same time as `other`: they share a
+## map, or either one belongs to no map. Only such actions conflict when they
+## use the same input.
+func shares_map_with(other: GWAction) -> bool:
+	if maps.is_empty() or other.maps.is_empty():
+		return true
+	for m in maps:
+		if other.maps.has(m):
+			return true
+	return false
+
+
 # --- Deep clone ---
 
 ## Creates an independent deep copy of this action, including all bindings.
@@ -182,6 +199,7 @@ func duplicate_full() -> GWAction:
 	copy.positive_name = positive_name
 	copy.negative_name = negative_name
 	copy.allow_rebind = allow_rebind
+	copy.maps = maps.duplicate()
 	for b in bindings:
 		copy.bindings.append(b.duplicate() as GWBinding)
 	for b in negative_bindings:
