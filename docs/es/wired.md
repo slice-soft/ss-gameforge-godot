@@ -271,6 +271,9 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |
 | `focus_on_show` | `true` | Enfoca la primera ranura al mostrarse, para navegar con mando. |
+| `glyph_set` | ninguno | Íconos para las ranuras (ver *familias de mando e íconos de botones*). Una ranura sin ícono muestra su nombre en texto. |
+| `pad_family` | Auto | Nombres e íconos de esta familia de mando. Auto sigue el mando que usa el jugador y se actualiza al cambiar. |
+| `glyph_size` | `28` | Tamaño del ícono en píxeles. |
 | Grupo de textos | inglés | Título, avisos y botones; cada uno pasa por `tr()`. |
 
 Un conflicto es que la nueva entrada ya esté en otra ranura del mismo jugador:

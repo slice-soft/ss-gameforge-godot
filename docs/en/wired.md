@@ -263,6 +263,9 @@ slot of an action (bindings fill in order) and hides actions with
 | `listen_timeout` | `5.0` | Seconds before a capture gives up (`0` = never). |
 | `auto_save` / `save_path` | `true` / default file | Save every change with `save_all_profiles()`. |
 | `focus_on_show` | `true` | Focus the first slot when shown, for gamepad navigation. |
+| `glyph_set` | none | Icons for the slots (see *pad families and button glyphs*). A slot without an icon shows its text label. |
+| `pad_family` | Auto | Names and icons for this pad family. Auto follows the pad the player is using and updates when they switch. |
+| `glyph_size` | `28` | Icon size in pixels. |
 | Texts group | English | Title, prompts and buttons; each goes through `tr()`. |
 
 A clash is the new input already sitting in another slot of the same player:

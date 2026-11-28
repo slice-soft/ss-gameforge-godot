@@ -53,6 +53,23 @@ enum ConflictPolicy {
 ## Focus the first slot whenever the menu is shown, for gamepad navigation.
 @export var focus_on_show: bool = true
 
+@export_group("Glyphs")
+## Optional icons for the slots. Missing icons fall back to text.
+@export var glyph_set: GWGlyphSet:
+	set(value):
+		glyph_set = value
+		if is_node_ready():
+			refresh()
+## Pad family used for pad names and icons. Auto follows the pad the player is
+## using, and the menu updates when they switch.
+@export_enum("Auto:-1", "Generic:0", "Xbox:1", "PlayStation:2", "Switch:3") var pad_family: int = -1:
+	set(value):
+		pad_family = value
+		if is_node_ready():
+			refresh()
+## Icon size in the slots, in pixels.
+@export var glyph_size: int = 28
+
 @export_group("Texts")
 @export var title_text: String = "Controls"
 @export var listening_text: String = "Press a key or button… (Esc to cancel)"
@@ -77,6 +94,7 @@ var _slot_info: Dictionary = {}
 var _listening_button: Button
 var _previous: GWBinding
 var _captured: GWBinding
+var _shown_family := -2
 var _timer: Timer
 
 
@@ -102,6 +120,7 @@ func refresh() -> void:
 		child.queue_free()
 	_slot_info.clear()
 	_listening_button = null
+	_shown_family = _family()
 	var player := _player()
 	if player == null:
 		_set_status("")
@@ -181,7 +200,7 @@ func _add_row(grid: GridContainer, action: GWAction, negative: bool) -> void:
 		else:
 			# A slot past the filled ones appends, so only the first empty one is usable.
 			button.disabled = not action.allow_rebind or i > list.size()
-		button.text = _binding_text(list, i)
+		_dress_slot(button, list, i)
 		button.pressed.connect(_on_slot_pressed.bind(button))
 		button.gui_input.connect(_on_slot_gui_input.bind(button))
 		grid.add_child(button)
@@ -198,10 +217,30 @@ func _row_name(action: GWAction, negative: bool) -> String:
 	return "%s (%s)" % [base, tr(side)]
 
 
-func _binding_text(list: Array[GWBinding], i: int) -> String:
-	if i < list.size() and list[i] != null:
-		return list[i].get_display_name()
-	return tr(empty_slot_text)
+# Icon when the glyph set has one (the label goes to the tooltip), else the
+# label for the current pad family.
+func _dress_slot(button: Button, list: Array[GWBinding], i: int) -> void:
+	if i >= list.size() or list[i] == null:
+		button.text = tr(empty_slot_text)
+		return
+	var family := _family()
+	var label := list[i].get_display_name(family)
+	var tex := glyph_set.texture_for(list[i], family) if glyph_set != null else null
+	if tex == null:
+		button.text = label
+		return
+	button.icon = tex
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width", glyph_size)
+	button.tooltip_text = label
+
+
+## Pad family the menu is showing: pad_family, or the player's own in Auto.
+func _family() -> int:
+	if pad_family >= 0:
+		return pad_family
+	return GWInputManager.i.get_pad_family(player_id) if GWInputManager.i != null else 0
 
 
 func _grouped_actions(player: GWPlayer) -> Dictionary:
@@ -271,7 +310,27 @@ func _connect_manager() -> void:
 		manager.binding_remapped.connect(_on_binding_remapped)
 		manager.rebind_cancelled.connect(_on_rebind_cancelled)
 		manager.player_created.connect(func(pid): if pid == player_id: refresh())
+		manager.active_device_changed.connect(_on_active_device_changed)
+		manager.device_connected.connect(func(_id, _n): _refresh_family())
+		manager.device_disconnected.connect(func(_id): _refresh_family())
 	refresh()
+
+
+# Only rebuild when the family on screen changes, not on every device switch.
+func _on_active_device_changed(pid: int, _device_id: int) -> void:
+	if pid == player_id:
+		_refresh_family()
+
+
+func _refresh_family() -> void:
+	if pad_family >= 0 or is_listening() or not is_visible_in_tree():
+		return
+	if _family() != _shown_family:
+		var focused := get_viewport().gui_get_focus_owner()
+		var info: Dictionary = _slot_info.get(focused, {})
+		refresh()
+		if not info.is_empty():
+			_focus_slot(info)
 
 
 func _on_binding_remapped(pid: int, action_name: String) -> void:
