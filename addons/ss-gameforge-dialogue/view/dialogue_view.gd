@@ -291,11 +291,7 @@ func apply_theme() -> void:
 		# view's bottom; the box grows upward to fit its text.
 		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_label.custom_minimum_size.x = 0.0
-		_box.set_anchor_and_offset(SIDE_LEFT, 0.0, t.position_margin.x)
-		_box.set_anchor_and_offset(SIDE_RIGHT, 1.0, -t.position_margin.x)
-		_box.set_anchor_and_offset(SIDE_TOP, 1.0, -t.position_margin.y)
-		_box.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -t.position_margin.y)
-		_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_place_screen_box()
 	else:
 		# Free-sized box; _place_bubble() keeps its bottom-centre on the origin.
 		_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -652,6 +648,24 @@ func _set_current_line(line: String) -> void:
 	_label.visible_characters = 0
 	if layout == Layout.BUBBLE:
 		_fit_bubble()
+	else:
+		_place_screen_box()
+
+
+# SCREEN: full width minus the margins, bottom edge position_margin.y above the
+# view's bottom, as tall as its content. Set again for every line: content that
+# changed while the box was hidden (it is cleared on close) leaves Godot's
+# cached minimum size stale, and the box would keep an empty box's height.
+func _place_screen_box() -> void:
+	if _theme == null:
+		return
+	var m := _theme.position_margin
+	_box.set_anchor_and_offset(SIDE_LEFT, 0.0, m.x)
+	_box.set_anchor_and_offset(SIDE_RIGHT, 1.0, -m.x)
+	_box.set_anchor_and_offset(SIDE_TOP, 1.0, -m.y)
+	_box.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -m.y)
+	_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_box.update_minimum_size()
 
 
 # BUBBLE: one line as wide as its text, wrapping at bubble_max_width.
