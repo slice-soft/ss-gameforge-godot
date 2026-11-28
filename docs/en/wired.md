@@ -33,6 +33,7 @@ template or the other players.
 - `define_action(name, display_name, bindings, category, max_bindings, maps)` registers a template.
 - `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registers an axis template.
 - `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` switch input contexts (Gameplay, UI, Vehicle).
+- `is_action_long_pressed()`, `is_action_tapped()`, `is_action_double_tapped()`, `get_action_hold_time()`, `is_action_held_for()` read hold and tap behaviors.
 - `create_player(player_id, player_name)` clones the templates into a new player.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -121,6 +122,48 @@ var direction := GWInputManager.i.get_vector(
 	"move_left", "move_right", "move_up", "move_down"
 )
 ```
+
+## Usage: hold, tap and double tap
+
+Each action measures how it is pressed, per player, with two settings:
+`hold_time` (default 0.5 s) and `double_tap_time` (default 0.3 s).
+
+| Query | True |
+|---|---|
+| `is_action_long_pressed(action)` | In the frame the action reaches `hold_time` while held. Once per press. |
+| `is_action_tapped(action)` | In the frame it is released before `hold_time`. |
+| `is_action_double_tapped(action)` | In the frame of a second tap that starts within `double_tap_time` of the first tap's release. |
+| `get_action_hold_time(action)` | Seconds held in the current press (0 when released). |
+| `is_action_held_for(action, seconds)` | While held for at least `seconds`. |
+
+```gdscript
+var fire := GWInputManager.i.define_action("fire", "Fire", [GWBinding.from_key(KEY_L)])
+fire.hold_time = 0.6   # before create_player(), or on player.actions["fire"]
+
+func _process(_delta: float) -> void:
+	var w := GWInputManager.i
+	charge_bar.value = minf(w.get_action_hold_time("fire") / 0.6, 1.0)
+	if w.is_action_long_pressed("fire"):
+		shoot_charged()
+	elif w.is_action_double_tapped("fire"):
+		dodge()
+	elif w.is_action_tapped("fire"):
+		shoot()
+```
+
+- They read like `is_action_just_pressed()`: true in one frame, from
+  `_process()` or `_physics_process()`. All take a `player_id` (default 0).
+- Signals for event-driven code: `action_long_pressed(player_id, action)`,
+  `action_tapped(player_id, action)`, `action_double_tapped(player_id, action)`.
+- A long press is not a tap: releasing after `hold_time` fires nothing. Both
+  presses of a double tap are taps too, so a double tap fires tap, double tap,
+  tap. If a single tap must not also run when a double tap follows, act on the
+  tap after `double_tap_time` has passed without a double.
+- Three quick taps make one double tap; a fourth makes the second.
+- They follow action maps: nothing is measured while the action's maps are
+  off, and an input already held when its map turns on starts no hold.
+- In a `GWConfig`, `hold_time` and `double_tap_time` are on each
+  `GWActionConfig`.
 
 ## Usage: action maps (contexts)
 

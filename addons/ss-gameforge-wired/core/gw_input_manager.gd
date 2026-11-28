@@ -25,6 +25,12 @@ signal unassigned_device_pressed(device_id: int)
 signal active_device_changed(player_id: int, device_id: int)
 ## An action map was enabled or disabled for a player.
 signal map_toggled(player_id: int, map_name: String, enabled: bool)
+## A player held an action for its hold_time (once per press).
+signal action_long_pressed(player_id: int, action_name: String)
+## A player released an action before its hold_time.
+signal action_tapped(player_id: int, action_name: String)
+## A player tapped an action twice within its double_tap_time.
+signal action_double_tapped(player_id: int, action_name: String)
 
 # --- Constants ---
 const DEFAULT_SAVE_PATH := "user://gw_bindings.json"
@@ -48,6 +54,8 @@ var _pad_owner_on_disconnect: Dictionary = {}
 # --- Lifecycle ---
 
 func _ready() -> void:
+	# Hold timers advance before game nodes read them in the same frame.
+	process_priority = -1000
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_scan_devices()
 
@@ -64,6 +72,11 @@ func _input(event: InputEvent) -> void:
 		var dev_id := _get_event_device_id(event)
 		if _is_device_unassigned(dev_id):
 			unassigned_device_pressed.emit(dev_id)
+
+
+func _process(_delta: float) -> void:
+	for player_id in players:
+		(players[player_id] as GWPlayer).tick()
 
 
 # --- Config API ---
@@ -99,6 +112,8 @@ func load_config(config: GWConfig) -> void:
 				action_cfg.maps
 			)
 		a.allow_rebind = action_cfg.allow_rebind
+		a.hold_time = action_cfg.hold_time
+		a.double_tap_time = action_cfg.double_tap_time
 		a.description = action_cfg.description
 
 	match config.player_mode:
@@ -220,6 +235,9 @@ func create_player(player_id: int, player_name: String = "") -> GWPlayer:
 	player.device_unassigned.connect(_on_player_device_unassigned.bind(player_id))
 	player.active_device_changed.connect(func(device_id): active_device_changed.emit(player_id, device_id))
 	player.map_toggled.connect(func(map_name, enabled): map_toggled.emit(player_id, map_name, enabled))
+	player.action_long_pressed.connect(func(a): action_long_pressed.emit(player_id, a))
+	player.action_tapped.connect(func(a): action_tapped.emit(player_id, a))
+	player.action_double_tapped.connect(func(a): action_double_tapped.emit(player_id, a))
 	players[player_id] = player
 	player_created.emit(player_id)
 	return player
@@ -302,6 +320,38 @@ func get_vector(neg_x: String, pos_x: String, neg_y: String, pos_y: String, play
 	if player == null:
 		return Vector2.ZERO
 	return player.get_vector(neg_x, pos_x, neg_y, pos_y)
+
+
+# --- Hold and tap ---
+
+## True in the frame the action reaches its hold_time while held (once per press).
+func is_action_long_pressed(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_long_pressed(action_name)
+
+
+## True in the frame the action is released before its hold_time.
+func is_action_tapped(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_tapped(action_name)
+
+
+## True in the frame of the second press of a double tap.
+func is_action_double_tapped(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_double_tapped(action_name)
+
+
+## Seconds the action has been held in the current press (0 when released).
+func get_action_hold_time(action_name: String, player_id: int = 0) -> float:
+	var player := get_player(player_id)
+	return player.get_action_hold_time(action_name) if player != null else 0.0
+
+
+## True while the action has been held for at least `seconds`.
+func is_action_held_for(action_name: String, seconds: float, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_held_for(action_name, seconds)
 
 
 # --- Action maps ---

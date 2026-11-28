@@ -33,6 +33,7 @@ plantilla ni a los demás jugadores.
 - `define_action(name, display_name, bindings, category, max_bindings, maps)` registra una plantilla.
 - `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registra una plantilla de eje.
 - `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` cambian el contexto de entrada (Gameplay, UI, Vehicle).
+- `is_action_long_pressed()`, `is_action_tapped()`, `is_action_double_tapped()`, `get_action_hold_time()`, `is_action_held_for()` leen mantener y toques.
 - `create_player(player_id, player_name)` clona las plantillas en un jugador nuevo.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -123,6 +124,50 @@ var direction := GWInputManager.i.get_vector(
 	"move_left", "move_right", "move_up", "move_down"
 )
 ```
+
+## Uso: mantener, toque y doble toque
+
+Cada acción mide cómo se presiona, por jugador, con dos ajustes: `hold_time`
+(0.5 s por defecto) y `double_tap_time` (0.3 s por defecto).
+
+| Consulta | True |
+|---|---|
+| `is_action_long_pressed(action)` | En el cuadro en que la acción llega a `hold_time` mantenida. Una vez por pulsación. |
+| `is_action_tapped(action)` | En el cuadro en que se suelta antes de `hold_time`. |
+| `is_action_double_tapped(action)` | En el cuadro de un segundo toque que empieza dentro de `double_tap_time` tras soltar el primero. |
+| `get_action_hold_time(action)` | Segundos mantenida en la pulsación actual (0 si está suelta). |
+| `is_action_held_for(action, seconds)` | Mientras lleva al menos `seconds` mantenida. |
+
+```gdscript
+var fire := GWInputManager.i.define_action("fire", "Disparar", [GWBinding.from_key(KEY_L)])
+fire.hold_time = 0.6   # antes de create_player(), o en player.actions["fire"]
+
+func _process(_delta: float) -> void:
+	var w := GWInputManager.i
+	barra_carga.value = minf(w.get_action_hold_time("fire") / 0.6, 1.0)
+	if w.is_action_long_pressed("fire"):
+		disparo_cargado()
+	elif w.is_action_double_tapped("fire"):
+		esquivar()
+	elif w.is_action_tapped("fire"):
+		disparar()
+```
+
+- Se leen como `is_action_just_pressed()`: true en un solo cuadro, desde
+  `_process()` o `_physics_process()`. Todas reciben `player_id` (0 por defecto).
+- Señales para código por eventos: `action_long_pressed(player_id, action)`,
+  `action_tapped(player_id, action)`, `action_double_tapped(player_id, action)`.
+- Una pulsación larga no es toque: soltar después de `hold_time` no dispara
+  nada. Las dos pulsaciones de un doble toque también son toques, así que un
+  doble toque dispara toque, doble toque, toque. Si un toque simple no debe
+  ejecutarse cuando le sigue un doble toque, actúa sobre el toque cuando haya
+  pasado `double_tap_time` sin doble toque.
+- Tres toques rápidos hacen un doble toque; un cuarto hace el segundo.
+- Siguen los mapas de acciones: no se mide nada mientras los mapas de la acción
+  están apagados, y una entrada ya mantenida cuando su mapa se enciende no
+  empieza a contar.
+- En un `GWConfig`, `hold_time` y `double_tap_time` están en cada
+  `GWActionConfig`.
 
 ## Uso: mapas de acciones (contextos)
 
