@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.0-rc.5](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0-rc.4...ss-gameforge-wired-v2.0.0-rc.5) (2026-11-28)
+
+
+### Features
+
+* **wired:** pad families, active device and button glyphs ([#83](https://github.com/slice-soft/ss-gameforge-godot/issues/83)) ([#102](https://github.com/slice-soft/ss-gameforge-godot/issues/102)) ([1a30e71](https://github.com/slice-soft/ss-gameforge-godot/commit/1a30e710eddd243cfefae711a939c0311951bf28))
+
 ## [2.0.0-rc.4](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0-rc.3...ss-gameforge-wired-v2.0.0-rc.4) (2026-11-28)
 
 
