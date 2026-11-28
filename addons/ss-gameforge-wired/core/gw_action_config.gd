@@ -30,6 +30,9 @@ enum ActionType { BUTTON, AXIS }
 @export var negative_name: String = ""
 ## If false, the action cannot be rebound at runtime.
 @export var allow_rebind: bool = true
+## Timing behaviors this action detects. None = no long press, tap or double
+## tap for it.
+@export_flags("Hold", "Tap", "Double tap") var behaviors: int = 0
 ## Seconds the action must be held to count as a long press. A shorter press
 ## is a tap.
 @export_range(0.05, 5.0, 0.05, "suffix:s") var hold_time: float = 0.5

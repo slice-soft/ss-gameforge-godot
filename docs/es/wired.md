@@ -127,8 +127,19 @@ var direction := GWInputManager.i.get_vector(
 
 ## Uso: mantener, toque y doble toque
 
-Cada acción mide cómo se presiona, por jugador, con dos ajustes: `hold_time`
-(0.5 s por defecto) y `double_tap_time` (0.3 s por defecto).
+Estos comportamientos son **opcionales por acción**: enciende los que una
+acción necesite con sus flags `behaviors`. Una acción sin ellos nunca dispara
+pulsación larga, toque ni doble toque, y no emite sus señales.
+
+| Flag | Activa |
+|---|---|
+| `GWAction.HOLD` | `is_action_long_pressed()`, `action_long_pressed` |
+| `GWAction.TAP` | `is_action_tapped()`, `action_tapped` |
+| `GWAction.DOUBLE_TAP` | `is_action_double_tapped()`, `action_double_tapped` |
+
+Dos ajustes los afinan: `hold_time` (0.5 s por defecto) y `double_tap_time`
+(0.3 s por defecto). `get_action_hold_time()` e `is_action_held_for()` funcionan
+en cualquier acción, con o sin flags.
 
 | Consulta | True |
 |---|---|
@@ -140,6 +151,7 @@ Cada acción mide cómo se presiona, por jugador, con dos ajustes: `hold_time`
 
 ```gdscript
 var fire := GWInputManager.i.define_action("fire", "Disparar", [GWBinding.from_key(KEY_L)])
+fire.behaviors = GWAction.HOLD | GWAction.TAP | GWAction.DOUBLE_TAP
 fire.hold_time = 0.6   # antes de create_player(), o en player.actions["fire"]
 
 func _process(_delta: float) -> void:
@@ -166,8 +178,8 @@ func _process(_delta: float) -> void:
 - Siguen los mapas de acciones: no se mide nada mientras los mapas de la acción
   están apagados, y una entrada ya mantenida cuando su mapa se enciende no
   empieza a contar.
-- En un `GWConfig`, `hold_time` y `double_tap_time` están en cada
-  `GWActionConfig`.
+- En un `GWConfig`, `behaviors` (casillas en el inspector), `hold_time` y
+  `double_tap_time` están en cada `GWActionConfig`.
 
 ## Uso: mapas de acciones (contextos)
 

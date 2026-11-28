@@ -112,6 +112,7 @@ func load_config(config: GWConfig) -> void:
 				action_cfg.maps
 			)
 		a.allow_rebind = action_cfg.allow_rebind
+		a.behaviors = action_cfg.behaviors
 		a.hold_time = action_cfg.hold_time
 		a.double_tap_time = action_cfg.double_tap_time
 		a.description = action_cfg.description

@@ -125,8 +125,19 @@ var direction := GWInputManager.i.get_vector(
 
 ## Usage: hold, tap and double tap
 
-Each action measures how it is pressed, per player, with two settings:
-`hold_time` (default 0.5 s) and `double_tap_time` (default 0.3 s).
+These behaviors are **opt-in per action**: turn on the ones an action needs
+with its `behaviors` flags. An action without them never fires a long press, a
+tap or a double tap, and stays quiet on the signals.
+
+| Flag | Enables |
+|---|---|
+| `GWAction.HOLD` | `is_action_long_pressed()`, `action_long_pressed` |
+| `GWAction.TAP` | `is_action_tapped()`, `action_tapped` |
+| `GWAction.DOUBLE_TAP` | `is_action_double_tapped()`, `action_double_tapped` |
+
+Two settings tune them: `hold_time` (default 0.5 s) and `double_tap_time`
+(default 0.3 s). `get_action_hold_time()` and `is_action_held_for()` work on
+every action, flags or not.
 
 | Query | True |
 |---|---|
@@ -138,6 +149,7 @@ Each action measures how it is pressed, per player, with two settings:
 
 ```gdscript
 var fire := GWInputManager.i.define_action("fire", "Fire", [GWBinding.from_key(KEY_L)])
+fire.behaviors = GWAction.HOLD | GWAction.TAP | GWAction.DOUBLE_TAP
 fire.hold_time = 0.6   # before create_player(), or on player.actions["fire"]
 
 func _process(_delta: float) -> void:
@@ -162,8 +174,8 @@ func _process(_delta: float) -> void:
 - Three quick taps make one double tap; a fourth makes the second.
 - They follow action maps: nothing is measured while the action's maps are
   off, and an input already held when its map turns on starts no hold.
-- In a `GWConfig`, `hold_time` and `double_tap_time` are on each
-  `GWActionConfig`.
+- In a `GWConfig`, `behaviors` (checkboxes in the inspector), `hold_time` and
+  `double_tap_time` are on each `GWActionConfig`.
 
 ## Usage: action maps (contexts)
 

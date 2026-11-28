@@ -317,7 +317,7 @@ func tick() -> void:
 		if _long_done.has(a_name) or not _held.get(a_name, false):
 			continue
 		var action: GWAction = actions.get(a_name)
-		if action == null:
+		if action == null or not (action.behaviors & GWAction.HOLD):
 			continue
 		if now - int(_press_us[a_name]) >= int(action.hold_time * 1000000.0):
 			_long_done[a_name] = true
@@ -532,7 +532,7 @@ func _on_press(action: GWAction, frames: Vector2i) -> void:
 	var now := Time.get_ticks_usec()
 	_press_us[a_name] = now
 	_long_done.erase(a_name)
-	if _tap_release_us.has(a_name):
+	if _tap_release_us.has(a_name) and action.behaviors & GWAction.DOUBLE_TAP:
 		if now - int(_tap_release_us[a_name]) <= int(action.double_tap_time * 1000000.0):
 			_double_frames[a_name] = frames
 			# A third quick tap starts a new pair instead of another double.
@@ -551,10 +551,11 @@ func _on_release(action: GWAction, frames: Vector2i) -> void:
 		return
 	var now := Time.get_ticks_usec()
 	if now - int(_press_us[a_name]) < int(action.hold_time * 1000000.0):
-		_tap_frames[a_name] = frames
-		if not was_double:
+		if not was_double and action.behaviors & GWAction.DOUBLE_TAP:
 			_tap_release_us[a_name] = now
-		action_tapped.emit(a_name)
+		if action.behaviors & GWAction.TAP:
+			_tap_frames[a_name] = frames
+			action_tapped.emit(a_name)
 	else:
 		_tap_release_us.erase(a_name)
 
