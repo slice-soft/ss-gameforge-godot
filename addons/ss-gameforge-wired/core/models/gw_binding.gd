@@ -143,8 +143,41 @@ func get_strength(assigned_devices: Array) -> float:
 const _LAYOUT_AWARE_SERVERS: Array[String] = ["Windows", "macOS", "X11", "Wayland"]
 
 
+# Pad button names per family: [glyph id, label] for GENERIC, XBOX, PLAYSTATION,
+# SWITCH. Switch names follow the button's position (Godot's A is the bottom
+# button, which Nintendo labels B).
+const _PAD_BUTTONS := {
+	JOY_BUTTON_A:              [["a", "A"], ["a", "A"], ["cross", "Cross"], ["b", "B"]],
+	JOY_BUTTON_B:              [["b", "B"], ["b", "B"], ["circle", "Circle"], ["a", "A"]],
+	JOY_BUTTON_X:              [["x", "X"], ["x", "X"], ["square", "Square"], ["y", "Y"]],
+	JOY_BUTTON_Y:              [["y", "Y"], ["y", "Y"], ["triangle", "Triangle"], ["x", "X"]],
+	JOY_BUTTON_LEFT_SHOULDER:  [["lb", "LB"], ["lb", "LB"], ["l1", "L1"], ["l", "L"]],
+	JOY_BUTTON_RIGHT_SHOULDER: [["rb", "RB"], ["rb", "RB"], ["r1", "R1"], ["r", "R"]],
+	JOY_BUTTON_BACK:           [["back", "Back"], ["view", "View"], ["share", "Share"], ["minus", "-"]],
+	JOY_BUTTON_START:          [["start", "Start"], ["menu", "Menu"], ["options", "Options"], ["plus", "+"]],
+	JOY_BUTTON_GUIDE:          [["guide", "Guide"], ["guide", "Xbox"], ["ps", "PS"], ["home", "Home"]],
+	JOY_BUTTON_LEFT_STICK:     [["ls", "LS"], ["ls", "LS"], ["l3", "L3"], ["ls", "LS"]],
+	JOY_BUTTON_RIGHT_STICK:    [["rs", "RS"], ["rs", "RS"], ["r3", "R3"], ["rs", "RS"]],
+	JOY_BUTTON_DPAD_UP:        [["dpad_up", "D-Up"], ["dpad_up", "D-Up"], ["dpad_up", "D-Up"], ["dpad_up", "D-Up"]],
+	JOY_BUTTON_DPAD_DOWN:      [["dpad_down", "D-Down"], ["dpad_down", "D-Down"], ["dpad_down", "D-Down"], ["dpad_down", "D-Down"]],
+	JOY_BUTTON_DPAD_LEFT:      [["dpad_left", "D-Left"], ["dpad_left", "D-Left"], ["dpad_left", "D-Left"], ["dpad_left", "D-Left"]],
+	JOY_BUTTON_DPAD_RIGHT:     [["dpad_right", "D-Right"], ["dpad_right", "D-Right"], ["dpad_right", "D-Right"], ["dpad_right", "D-Right"]],
+}
+const _PAD_TRIGGERS := {
+	JOY_AXIS_TRIGGER_LEFT:  [["lt", "LT"], ["lt", "LT"], ["l2", "L2"], ["zl", "ZL"]],
+	JOY_AXIS_TRIGGER_RIGHT: [["rt", "RT"], ["rt", "RT"], ["r2", "R2"], ["zr", "ZR"]],
+}
+const _FAMILY_PREFIX := ["pad", "xbox", "ps", "switch"]
+
+
 ## Returns a human-readable label: "Space", "Pad A", "Pad LX +", "Mouse L", etc.
-func get_display_name() -> String:
+## Pass a GWDevice.PadFamily to name pad inputs the way that pad prints them:
+## "Pad Cross", "Pad ZL", "Pad LS →".
+func get_display_name(family: int = -1) -> String:
+	if family >= 0 and (type == BindingType.JOY_BUTTON or type == BindingType.JOY_AXIS):
+		var label := _pad_entry(family)[1] as String
+		if label != "":
+			return "Pad " + label
 	match type:
 		BindingType.KEY:
 			# Label of the key at this position on the user's current layout.
@@ -168,6 +201,59 @@ func get_display_name() -> String:
 			var dir_str := "+" if axis_direction > 0.0 else "-"
 			return "Pad %s %s" % [_joy_axis_name(joy_axis), dir_str]
 	return "Unknown"
+
+
+## Glyph ids for this binding, most specific first: the family's own id
+## ("ps_cross") then the generic pad id ("pad_a"). Keyboard and mouse have one
+## ("key_w", "mouse_left"). GWGlyphSet looks textures up by these ids.
+func get_glyph_ids(family: int = 0) -> PackedStringArray:
+	match type:
+		BindingType.KEY:
+			return PackedStringArray(["key_" + OS.get_keycode_string(key_code).to_lower().replace(" ", "_")])
+		BindingType.MOUSE_BUTTON:
+			var m := {
+				MOUSE_BUTTON_LEFT: "left", MOUSE_BUTTON_RIGHT: "right", MOUSE_BUTTON_MIDDLE: "middle",
+				MOUSE_BUTTON_WHEEL_UP: "wheel_up", MOUSE_BUTTON_WHEEL_DOWN: "wheel_down",
+			}
+			return PackedStringArray(["mouse_" + str(m.get(mouse_button, mouse_button))])
+	var ids := PackedStringArray()
+	var fam := clampi(family, 0, 3)
+	var own := _pad_entry(fam)[0] as String
+	if own != "":
+		ids.append("%s_%s" % [_FAMILY_PREFIX[fam], own])
+	var generic := _pad_entry(0)[0] as String
+	if generic != "" and fam != 0:
+		ids.append("pad_" + generic)
+	return ids
+
+
+# [glyph id, label] of a pad input for a family; ["", ""] when unnamed.
+func _pad_entry(family: int) -> Array:
+	var fam := clampi(family, 0, 3)
+	if type == BindingType.JOY_BUTTON and _PAD_BUTTONS.has(joy_button):
+		return _PAD_BUTTONS[joy_button][fam]
+	if type == BindingType.JOY_AXIS:
+		if _PAD_TRIGGERS.has(joy_axis):
+			return _PAD_TRIGGERS[joy_axis][fam]
+		var stick := ""
+		match joy_axis:
+			JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y: stick = "ls"
+			JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y: stick = "rs"
+		if stick != "":
+			var horizontal := joy_axis == JOY_AXIS_LEFT_X or joy_axis == JOY_AXIS_RIGHT_X
+			var dir := ""
+			var arrow := ""
+			if horizontal:
+				dir = "right" if axis_direction > 0.0 else "left"
+				arrow = "→" if axis_direction > 0.0 else "←"
+			else:
+				dir = "down" if axis_direction > 0.0 else "up"
+				arrow = "↓" if axis_direction > 0.0 else "↑"
+			var stick_label := stick.to_upper()
+			if fam == 2:
+				stick_label = "L3" if stick == "ls" else "R3"
+			return ["%s_%s" % [stick, dir], "%s %s" % [stick_label, arrow]]
+	return ["", ""]
 
 
 static func _joy_button_name(button: JoyButton) -> String:

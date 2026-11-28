@@ -334,6 +334,73 @@ func _enter_tree() -> void:
 > `load_config()` clears every existing template **and player** before applying
 > the config. Call it during startup, not mid-game.
 
+## Usage: pad families and button glyphs
+
+Wired tells which kind of pad a player holds and which device they are using
+right now, so prompts can read "Press Ⓐ", "Press ✕" or "Press E" as the player
+switches.
+
+```gdscript
+var family := GWInputManager.i.get_pad_family(0)       # GWDevice.PadFamily
+var on_pad := GWInputManager.i.is_using_gamepad(0)
+
+GWInputManager.i.active_device_changed.connect(func(player_id, device_id):
+	refresh_prompts()   # device_id -1 = keyboard/mouse
+)
+```
+
+- **Family** (`GENERIC`, `XBOX`, `PLAYSTATION`, `SWITCH`) comes from the pad's
+  USB vendor id when the platform reports it, else from its name.
+  `get_pad_family()` uses the pad the player last pressed something on, or
+  their first owned pad.
+- **Active device** changes on presses only: releases, small stick drift and
+  mouse motion never flip it.
+
+### Labels per family
+
+`get_display_name(family)` names pad inputs the way that pad prints them.
+Without a family it is unchanged (`Pad A`):
+
+| Binding | `XBOX` | `PLAYSTATION` | `SWITCH` |
+|---|---|---|---|
+| `JOY_BUTTON_A` (bottom) | `Pad A` | `Pad Cross` | `Pad B` |
+| `JOY_BUTTON_Y` (top) | `Pad Y` | `Pad Triangle` | `Pad X` |
+| Left shoulder / trigger | `Pad LB` / `Pad LT` | `Pad L1` / `Pad L2` | `Pad L` / `Pad ZL` |
+| Left stick up | `Pad LS ↑` | `Pad L3 ↑` | `Pad LS ↑` |
+
+Switch names follow the button's **position**: Godot's `JOY_BUTTON_A` is the
+bottom button, which Nintendo labels B.
+
+### Glyph textures: `GWGlyphSet`
+
+Wired ships no images. A `GWGlyphSet` resource maps **glyph ids** to textures,
+so any prompt pack works, for example Kenney's free *Input Prompts* (CC0).
+Name the files after the ids and point `folder` at them:
+
+```gdscript
+var glyphs := GWGlyphSet.new()
+glyphs.folder = "res://ui/prompts"            # xbox_a.png, ps_cross.png, key_space.png...
+
+var binding: GWBinding = player.actions["jump"].bindings[1]
+icon.texture = glyphs.texture_for(binding, GWInputManager.i.get_pad_family(0))
+```
+
+`textures` (a dictionary id → `Texture2D`) overrides single files, and
+`fallback` is another set to look in. When no texture is found,
+`texture_for()` returns `null` and you show the text label instead.
+
+Glyph ids (`GWBinding.get_glyph_ids(family)` lists them, most specific first):
+
+| Input | Ids |
+|---|---|
+| Keys | `key_` + US-QWERTY name, lowercase: `key_w`, `key_space`, `key_escape` |
+| Mouse | `mouse_left`, `mouse_right`, `mouse_middle`, `mouse_wheel_up`, `mouse_wheel_down` |
+| Xbox | `xbox_a`, `xbox_b`, `xbox_x`, `xbox_y`, `xbox_lb`, `xbox_rb`, `xbox_lt`, `xbox_rt`, `xbox_view`, `xbox_menu`, `xbox_ls`, `xbox_rs` |
+| PlayStation | `ps_cross`, `ps_circle`, `ps_square`, `ps_triangle`, `ps_l1`, `ps_r1`, `ps_l2`, `ps_r2`, `ps_share`, `ps_options`, `ps_l3`, `ps_r3` |
+| Switch | `switch_b`, `switch_a`, `switch_y`, `switch_x`, `switch_l`, `switch_r`, `switch_zl`, `switch_zr`, `switch_minus`, `switch_plus` |
+| Any family | `<family>_dpad_up/down/left/right`, `<family>_ls_up/down/left/right`, `<family>_rs_…` |
+| Generic | `pad_a`, `pad_b`, `pad_lb`, `pad_lt`, `pad_back`, `pad_start`… (also tried after the family's id) |
+
 ## Axis actions
 
 An action can be an axis instead of a button. It then holds bindings for the

@@ -21,6 +21,8 @@ signal rebind_cancelled(player_id: int)
 signal rebind_conflict(player_id: int, action_name: String, conflicting_actions: Array[String])
 ## Emitted when an unassigned device produces a press. Use this to drive "press to join" logic.
 signal unassigned_device_pressed(device_id: int)
+## A player switched device (e.g. from keyboard to a pad). -1 = keyboard/mouse.
+signal active_device_changed(player_id: int, device_id: int)
 
 # --- Constants ---
 const DEFAULT_SAVE_PATH := "user://gw_bindings.json"
@@ -194,6 +196,7 @@ func create_player(player_id: int, player_name: String = "") -> GWPlayer:
 	player.free_gamepads_source = _free_gamepads_for.bind(player_id)
 	player.device_assigned.connect(_on_player_device_assigned.bind(player_id))
 	player.device_unassigned.connect(_on_player_device_unassigned.bind(player_id))
+	player.active_device_changed.connect(func(device_id): active_device_changed.emit(player_id, device_id))
 	players[player_id] = player
 	player_created.emit(player_id)
 	return player
@@ -324,6 +327,27 @@ func is_listening_for_rebind() -> bool:
 ## Returns all connected devices (including keyboard/mouse).
 func get_connected_devices() -> Array:
 	return devices.values()
+
+
+## Family of the pad a player is using: the one they last pressed something
+## on, else their first owned pad. GENERIC when they have none.
+func get_pad_family(player_id: int = 0) -> GWDevice.PadFamily:
+	var player := get_player(player_id)
+	if player == null:
+		return GWDevice.PadFamily.GENERIC
+	var pad := player.last_device_id
+	if pad < 0:
+		var owned := player.get_active_device_ids().filter(func(d): return d >= 0)
+		pad = owned[0] if not owned.is_empty() else -1
+	if pad >= 0 and devices.has(pad):
+		return (devices[pad] as GWDevice).pad_family
+	return GWDevice.PadFamily.GENERIC
+
+
+## True when the player last pressed something on a gamepad (not keyboard/mouse).
+func is_using_gamepad(player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_using_gamepad()
 
 
 ## Returns connected gamepads that no player reads yet — neither assigned with

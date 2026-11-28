@@ -6,6 +6,13 @@ class_name GWDevice
 ## Category of physical device.
 enum DeviceType { KEYBOARD_MOUSE, GAMEPAD, UNKNOWN }
 
+## Gamepad family, for button names and glyphs.
+enum PadFamily { GENERIC, XBOX, PLAYSTATION, SWITCH }
+
+const _VENDOR_MICROSOFT := 0x045E
+const _VENDOR_SONY := 0x054C
+const _VENDOR_NINTENDO := 0x057E
+
 ## Godot device index. -1 = keyboard/mouse.
 var device_id: int = -1
 ## Category of this device.
@@ -16,6 +23,8 @@ var device_name: String = ""
 var is_connected: bool = true
 ## ID of the player this device is assigned to. -1 = unassigned.
 var assigned_player: int = -1
+## Gamepad family (GENERIC for keyboard/mouse).
+var pad_family: PadFamily = PadFamily.GENERIC
 
 
 # --- Factories ---
@@ -36,8 +45,36 @@ static func create_gamepad(device_index: int) -> GWDevice:
 	d.device_id = device_index
 	d.device_type = DeviceType.GAMEPAD
 	d.device_name = Input.get_joy_name(device_index)
+	d.pad_family = detect_pad_family(device_index)
 	d.is_connected = true
 	return d
+
+
+## Family of a connected gamepad, from its USB vendor id when the platform
+## reports it, else from its name. GENERIC when neither says.
+static func detect_pad_family(device_index: int) -> PadFamily:
+	var info := Input.get_joy_info(device_index)
+	var vendor := int(info.get("vendor_id", 0))
+	return family_from(Input.get_joy_name(device_index), vendor)
+
+
+## Family from a pad's name and USB vendor id (0 = unknown).
+static func family_from(joy_name: String, vendor_id: int = 0) -> PadFamily:
+	match vendor_id:
+		_VENDOR_MICROSOFT: return PadFamily.XBOX
+		_VENDOR_SONY:      return PadFamily.PLAYSTATION
+		_VENDOR_NINTENDO:  return PadFamily.SWITCH
+	var n := joy_name.to_lower()
+	for word in ["xbox", "xinput", "microsoft"]:
+		if word in n:
+			return PadFamily.XBOX
+	for word in ["playstation", "dualsense", "dualshock", "ps5", "ps4", "ps3", "sony"]:
+		if word in n:
+			return PadFamily.PLAYSTATION
+	for word in ["nintendo", "switch", "joy-con", "joycon", "pro controller"]:
+		if word in n:
+			return PadFamily.SWITCH
+	return PadFamily.GENERIC
 
 
 ## Scans and returns all currently connected devices (keyboard/mouse + all gamepads).
