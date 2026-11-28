@@ -1,0 +1,7 @@
+[gd_resource type="Resource" script_class="GWGlyphSet" load_steps=2 format=3 uid="uid://bgwdefaultglyphs"]
+
+[ext_resource type="Script" path="res://addons/ss-gameforge-wired/core/gw_glyph_set.gd" id="1_set"]
+
+[resource]
+script = ExtResource("1_set")
+folder = "res://addons/ss-gameforge-wired/glyphs/default"

@@ -271,9 +271,10 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |
 | `focus_on_show` | `true` | Enfoca la primera ranura al mostrarse, para navegar con mando. |
-| `glyph_set` | ninguno | Íconos para las ranuras (ver *familias de mando e íconos de botones*). Una ranura sin ícono muestra su nombre en texto. |
+| `show_glyphs` | `true` | Muestra íconos en las ranuras; desactivado = solo texto. |
+| `glyph_set` | set por defecto | Tus propios íconos (ver *familias de mando e íconos de botones*). Una ranura sin ícono muestra su nombre en texto. |
 | `pad_family` | Auto | Nombres e íconos de esta familia de mando. Auto sigue el mando que usa el jugador y se actualiza al cambiar. |
-| `glyph_size` | `28` | Tamaño del ícono en píxeles. |
+| `glyph_size` | `40` | Alto del ícono en píxeles. |
 | Grupo de textos | inglés | Título, avisos y botones; cada uno pasa por `tr()`. |
 
 Un conflicto es que la nueva entrada ya esté en otra ranura del mismo jugador:
@@ -384,14 +385,24 @@ Godot es el botón de abajo, que Nintendo llama B.
 
 ### Texturas de íconos: `GWGlyphSet`
 
-Wired no trae imágenes. Un recurso `GWGlyphSet` asocia **ids de ícono** a
-texturas, así sirve cualquier pack de íconos, por ejemplo el gratuito *Input
-Prompts* de Kenney (CC0). Nombra los archivos con los ids y apunta `folder` a
-ellos:
+Wired trae un set por defecto: mandos de Xbox, PlayStation, Switch y
+genéricos, teclas del teclado y botones del ratón, dibujados para el addon (sin
+licencias de terceros). `GWGlyphSet.get_default()` lo devuelve:
+
+```gdscript
+var family := GWInputManager.i.get_pad_family(0)
+icon.texture = GWGlyphSet.get_default().texture_for(binding, family)
+```
+
+Para usar tu propio arte, un `GWGlyphSet` asocia **ids de ícono** a texturas,
+así sirve cualquier pack de íconos (por ejemplo el gratuito *Input Prompts* de
+Kenney, CC0). Nombra los archivos con los ids y apunta `folder` a ellos. Dale el
+set por defecto como `fallback` para reemplazar solo algunas imágenes:
 
 ```gdscript
 var glyphs := GWGlyphSet.new()
 glyphs.folder = "res://ui/prompts"            # xbox_a.png, ps_cross.png, key_space.png...
+glyphs.fallback = GWGlyphSet.get_default()   # lo que falte sale del set por defecto
 
 var binding: GWBinding = player.actions["jump"].bindings[1]
 icon.texture = glyphs.texture_for(binding, GWInputManager.i.get_pad_family(0))
@@ -406,7 +417,7 @@ al más general):
 
 | Entrada | Ids |
 |---|---|
-| Teclas | `key_` + nombre US-QWERTY en minúsculas: `key_w`, `key_space`, `key_escape` |
+| Teclas | `key_` + la etiqueta de la tecla en la distribución del jugador, luego su nombre US-QWERTY, en minúsculas: `key_w`, `key_space`, `key_escape` |
 | Ratón | `mouse_left`, `mouse_right`, `mouse_middle`, `mouse_wheel_up`, `mouse_wheel_down` |
 | Xbox | `xbox_a`, `xbox_b`, `xbox_x`, `xbox_y`, `xbox_lb`, `xbox_rb`, `xbox_lt`, `xbox_rt`, `xbox_view`, `xbox_menu`, `xbox_ls`, `xbox_rs` |
 | PlayStation | `ps_cross`, `ps_circle`, `ps_square`, `ps_triangle`, `ps_l1`, `ps_r1`, `ps_l2`, `ps_r2`, `ps_share`, `ps_options`, `ps_l3`, `ps_r3` |

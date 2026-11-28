@@ -209,7 +209,14 @@ func get_display_name(family: int = -1) -> String:
 func get_glyph_ids(family: int = 0) -> PackedStringArray:
 	match type:
 		BindingType.KEY:
-			return PackedStringArray(["key_" + OS.get_keycode_string(key_code).to_lower().replace(" ", "_")])
+			# The label on the player's layout first (Z on AZERTY), then the US name.
+			var ids := PackedStringArray()
+			if _LAYOUT_AWARE_SERVERS.has(DisplayServer.get_name()):
+				var local := DisplayServer.keyboard_get_label_from_physical(key_code)
+				if local != KEY_NONE and local != key_code:
+					ids.append("key_" + OS.get_keycode_string(local).to_lower().replace(" ", "_"))
+			ids.append("key_" + OS.get_keycode_string(key_code).to_lower().replace(" ", "_"))
+			return ids
 		BindingType.MOUSE_BUTTON:
 			var m := {
 				MOUSE_BUTTON_LEFT: "left", MOUSE_BUTTON_RIGHT: "right", MOUSE_BUTTON_MIDDLE: "middle",

@@ -16,6 +16,18 @@ class_name GWGlyphSet extends Resource
 @export var fallback: GWGlyphSet
 
 const _EXTENSIONS := ["png", "svg", "webp"]
+const DEFAULT_PATH := "res://addons/ss-gameforge-wired/glyphs/gw_default_glyphs.tres"
+
+static var _default: GWGlyphSet
+
+
+## The glyphs bundled with the addon: Xbox, PlayStation, Switch and generic
+## pads, keyboard keys and mouse buttons. Use it as is, or as the `fallback` of
+## your own set so you only replace the images you care about.
+static func get_default() -> GWGlyphSet:
+	if _default == null and ResourceLoader.exists(DEFAULT_PATH):
+		_default = load(DEFAULT_PATH) as GWGlyphSet
+	return _default
 
 var _cache: Dictionary = {}
 

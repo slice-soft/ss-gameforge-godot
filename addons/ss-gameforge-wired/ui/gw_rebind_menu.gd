@@ -54,7 +54,15 @@ enum ConflictPolicy {
 @export var focus_on_show: bool = true
 
 @export_group("Glyphs")
-## Optional icons for the slots. Missing icons fall back to text.
+## Show icons in the slots. Uses glyph_set, or the bundled default set when
+## glyph_set is empty. Off = text labels only.
+@export var show_glyphs: bool = true:
+	set(value):
+		show_glyphs = value
+		if is_node_ready():
+			refresh()
+## Your own icons. Empty = the bundled default set. Give it the default set as
+## `fallback` to replace only some images.
 @export var glyph_set: GWGlyphSet:
 	set(value):
 		glyph_set = value
@@ -67,8 +75,8 @@ enum ConflictPolicy {
 		pad_family = value
 		if is_node_ready():
 			refresh()
-## Icon size in the slots, in pixels.
-@export var glyph_size: int = 28
+## Icon height in the slots, in pixels.
+@export var glyph_size: int = 40
 
 @export_group("Texts")
 @export var title_text: String = "Controls"
@@ -225,15 +233,22 @@ func _dress_slot(button: Button, list: Array[GWBinding], i: int) -> void:
 		return
 	var family := _family()
 	var label := list[i].get_display_name(family)
-	var tex := glyph_set.texture_for(list[i], family) if glyph_set != null else null
+	var glyphs := _glyphs()
+	var tex := glyphs.texture_for(list[i], family) if glyphs != null else null
 	if tex == null:
 		button.text = label
 		return
 	button.icon = tex
 	button.expand_icon = true
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	button.add_theme_constant_override("icon_max_width", glyph_size)
+	button.custom_minimum_size.y = glyph_size + 8
 	button.tooltip_text = label
+
+
+func _glyphs() -> GWGlyphSet:
+	if not show_glyphs:
+		return null
+	return glyph_set if glyph_set != null else GWGlyphSet.get_default()
 
 
 ## Pad family the menu is showing: pad_family, or the player's own in Auto.

@@ -263,9 +263,10 @@ slot of an action (bindings fill in order) and hides actions with
 | `listen_timeout` | `5.0` | Seconds before a capture gives up (`0` = never). |
 | `auto_save` / `save_path` | `true` / default file | Save every change with `save_all_profiles()`. |
 | `focus_on_show` | `true` | Focus the first slot when shown, for gamepad navigation. |
-| `glyph_set` | none | Icons for the slots (see *pad families and button glyphs*). A slot without an icon shows its text label. |
+| `show_glyphs` | `true` | Show icons in the slots; off = text labels only. |
+| `glyph_set` | default set | Your own icons (see *pad families and button glyphs*). A slot without an icon shows its text label. |
 | `pad_family` | Auto | Names and icons for this pad family. Auto follows the pad the player is using and updates when they switch. |
-| `glyph_size` | `28` | Icon size in pixels. |
+| `glyph_size` | `40` | Icon height in pixels. |
 | Texts group | English | Title, prompts and buttons; each goes through `tr()`. |
 
 A clash is the new input already sitting in another slot of the same player:
@@ -376,13 +377,24 @@ bottom button, which Nintendo labels B.
 
 ### Glyph textures: `GWGlyphSet`
 
-Wired ships no images. A `GWGlyphSet` resource maps **glyph ids** to textures,
-so any prompt pack works, for example Kenney's free *Input Prompts* (CC0).
-Name the files after the ids and point `folder` at them:
+Wired ships a default set: Xbox, PlayStation, Switch and generic pads, keyboard
+keys and mouse buttons, drawn for the addon (no third-party license).
+`GWGlyphSet.get_default()` returns it:
+
+```gdscript
+var family := GWInputManager.i.get_pad_family(0)
+icon.texture = GWGlyphSet.get_default().texture_for(binding, family)
+```
+
+To use your own art, a `GWGlyphSet` maps **glyph ids** to textures, so any
+prompt pack works (for example Kenney's free *Input Prompts*, CC0). Name the
+files after the ids and point `folder` at them. Give it the default set as
+`fallback` to replace only some images:
 
 ```gdscript
 var glyphs := GWGlyphSet.new()
 glyphs.folder = "res://ui/prompts"            # xbox_a.png, ps_cross.png, key_space.png...
+glyphs.fallback = GWGlyphSet.get_default()   # anything missing comes from the default set
 
 var binding: GWBinding = player.actions["jump"].bindings[1]
 icon.texture = glyphs.texture_for(binding, GWInputManager.i.get_pad_family(0))
@@ -396,7 +408,7 @@ Glyph ids (`GWBinding.get_glyph_ids(family)` lists them, most specific first):
 
 | Input | Ids |
 |---|---|
-| Keys | `key_` + US-QWERTY name, lowercase: `key_w`, `key_space`, `key_escape` |
+| Keys | `key_` + the key's label on the player's layout, then its US-QWERTY name, lowercase: `key_w`, `key_space`, `key_escape` |
 | Mouse | `mouse_left`, `mouse_right`, `mouse_middle`, `mouse_wheel_up`, `mouse_wheel_down` |
 | Xbox | `xbox_a`, `xbox_b`, `xbox_x`, `xbox_y`, `xbox_lb`, `xbox_rb`, `xbox_lt`, `xbox_rt`, `xbox_view`, `xbox_menu`, `xbox_ls`, `xbox_rs` |
 | PlayStation | `ps_cross`, `ps_circle`, `ps_square`, `ps_triangle`, `ps_l1`, `ps_r1`, `ps_l2`, `ps_r2`, `ps_share`, `ps_options`, `ps_l3`, `ps_r3` |
