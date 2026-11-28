@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.1.0-rc.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0...ss-gameforge-wired-v2.1.0-rc.1) (2026-11-28)
+
+
+### Features
+
+* **wired:** pad families, active device and button glyphs ([#83](https://github.com/slice-soft/ss-gameforge-godot/issues/83)) ([#102](https://github.com/slice-soft/ss-gameforge-godot/issues/102)) ([1a30e71](https://github.com/slice-soft/ss-gameforge-godot/commit/1a30e710eddd243cfefae711a939c0311951bf28))
+* **wired:** ready-made rebind menu ([#84](https://github.com/slice-soft/ss-gameforge-godot/issues/84)) ([472be5d](https://github.com/slice-soft/ss-gameforge-godot/commit/472be5dac1c7cf0b56e6755b7e3744a4755bbacd))
+
+
+### Bug Fixes
+
+* **wired:** rebind menu conflict policies, swap by default, same-action clashes ([#100](https://github.com/slice-soft/ss-gameforge-godot/issues/100)) ([#101](https://github.com/slice-soft/ss-gameforge-godot/issues/101)) ([a045e2b](https://github.com/slice-soft/ss-gameforge-godot/commit/a045e2b85814c4a5bab90d9b85af517295b786d9))
+
 ## [2.0.0-rc.5](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0-rc.4...ss-gameforge-wired-v2.0.0-rc.5) (2026-11-28)
 
 
