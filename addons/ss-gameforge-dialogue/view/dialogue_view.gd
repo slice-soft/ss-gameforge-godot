@@ -60,6 +60,15 @@ enum InputMode {
 ## transliterator that turns [myscript]...[/myscript] into a custom font.
 var text_processor: Callable
 
+## Optional: your own scene for the box, used instead of the built-in one. Its
+## root is the box (a Container, so it sizes to its content) and it must have a
+## RichTextLabel named DialogueText; a Label named SpeakerName and a TextureRect
+## named Portrait are optional, and so is a node named PortraitFrame, shown only
+## when there is a portrait. The scene keeps its own look: dialogue_theme
+## then only places the box (position_margin, bubble_max_width). Set it before
+## the view enters the tree.
+@export var box_scene: PackedScene
+
 const _GROUP := &"ss_gameforge_dialogue_views"
 ## Pause of a [wait] tag written without a value, in seconds.
 const DEFAULT_WAIT := 0.5
@@ -75,13 +84,21 @@ static var _hidden_by_hold := false
 
 enum _State { IDLE, WAITING, OPENING, TYPING, HOLDING, CLOSING }
 
-@onready var _box: PanelContainer = $DialogueBox
-@onready var _margin: MarginContainer = $DialogueBox/Margin
-@onready var _content: HBoxContainer = $DialogueBox/Margin/Content
-@onready var _portrait: TextureRect = $DialogueBox/Margin/Content/Portrait
-@onready var _name_label: Label = $DialogueBox/Margin/Content/Column/SpeakerName
-@onready var _label: RichTextLabel = $DialogueBox/Margin/Content/Column/DialogueText
 @onready var _timer: Timer = $Timer
+# The box and its parts. A custom box_scene may lack the name and portrait
+# (null), and has no _margin or _content of ours.
+var _box: Control
+var _margin: MarginContainer
+var _content: HBoxContainer
+var _portrait: TextureRect
+var _name_label: Label
+var _label: RichTextLabel
+# Optional node of a custom box shown and hidden with the portrait.
+var _portrait_frame: CanvasItem
+var _custom_box := false
+# Name colour a custom box's scene sets itself (null = none), restored when a
+# speaker without name_color follows one with it.
+var _scene_name_color: Variant = null
 
 var _resource: DialogueResource
 var _idx: int = 0
@@ -111,6 +128,7 @@ var _parsed_clean: String = ""
 
 
 func _ready() -> void:
+	_build_box()
 	_label.bbcode_enabled = true
 	_label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	_clear_current_line()
@@ -159,6 +177,12 @@ func stop() -> void:
 			_state = _State.IDLE
 			return
 	_finish_dialogue()
+
+
+## The box on screen: the built-in one or your box_scene's root. Use it to
+## reach your own nodes in a custom box.
+func get_box() -> Control:
+	return _box
 
 
 ## True from play() until dialogue_finished.
@@ -249,6 +273,58 @@ func skip() -> bool:
 func apply_theme() -> void:
 	var t := dialogue_theme if dialogue_theme != null else _default_theme()
 	_theme = t
+	if not _custom_box:
+		_style_box(t)
+	_apply_speaker()
+
+	if layout == Layout.SCREEN:
+		# Full width minus the margins, bottom edge position_margin.y above the
+		# view's bottom; the box grows upward to fit its text.
+		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label.custom_minimum_size.x = 0.0
+		_place_screen_box()
+	else:
+		# Free-sized box; _place_bubble() keeps its bottom-centre on the origin.
+		_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_fit_bubble()
+
+
+# Finds the box parts, swapping in box_scene when there is one.
+func _build_box() -> void:
+	_box = $DialogueBox
+	if box_scene != null:
+		var node := box_scene.instantiate()
+		var custom := node as Control
+		var text: RichTextLabel = null
+		if custom != null:
+			text = custom.find_child("DialogueText", true, false) as RichTextLabel
+		if text == null:
+			push_error("DialogueView: box_scene needs a Control root with a RichTextLabel named DialogueText; using the built-in box.")
+			node.free()
+		else:
+			remove_child(_box)
+			_box.free()
+			custom.name = "DialogueBox"
+			add_child(custom)
+			move_child(custom, 0)
+			_box = custom
+			_custom_box = true
+			_label = text
+			_name_label = custom.find_child("SpeakerName", true, false) as Label
+			if _name_label != null and _name_label.has_theme_color_override("font_color"):
+				_scene_name_color = _name_label.get_theme_color("font_color")
+			_portrait = custom.find_child("Portrait", true, false) as TextureRect
+			_portrait_frame = custom.find_child("PortraitFrame", true, false) as CanvasItem
+			return
+	_margin = $DialogueBox/Margin
+	_content = $DialogueBox/Margin/Content
+	_portrait = $DialogueBox/Margin/Content/Portrait
+	_name_label = $DialogueBox/Margin/Content/Column/SpeakerName
+	_label = $DialogueBox/Margin/Content/Column/DialogueText
+
+
+# Built-in box only: background, padding, fonts and portrait size from the theme.
+func _style_box(t: DialogueTheme) -> void:
 
 	var style: StyleBox
 	if t.background_texture != null:
@@ -284,18 +360,6 @@ func apply_theme() -> void:
 		_label.remove_theme_font_override("normal_font")
 		_name_label.remove_theme_font_override("font")
 	_portrait.custom_minimum_size = t.portrait_size
-	_apply_speaker()
-
-	if layout == Layout.SCREEN:
-		# Full width minus the margins, bottom edge position_margin.y above the
-		# view's bottom; the box grows upward to fit its text.
-		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_label.custom_minimum_size.x = 0.0
-		_place_screen_box()
-	else:
-		# Free-sized box; _place_bubble() keeps its bottom-centre on the origin.
-		_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		_fit_bubble()
 
 
 func _start_dialogue() -> void:
@@ -335,7 +399,7 @@ func _show_line() -> void:
 	_state = _State.TYPING
 	if _idx > _recorded_upto:
 		_recorded_upto = _idx
-		history.add(_current_line, _resource, _idx, _speaker, _name_label.text if _name_label.visible else "")
+		history.add(_current_line, _resource, _idx, _speaker, _speaker_name())
 	line_changed.emit(_idx)
 
 	_revealed = 0
@@ -549,17 +613,34 @@ func _set_line(index: int) -> void:
 
 # Shows the current speaker's name and portrait, or hides them.
 func _apply_speaker() -> void:
-	var shown_name := ""
-	if _speaker != null and _speaker.display_name != "":
-		shown_name = tr(_speaker.display_name) if _resource != null and _resource.use_translation else _speaker.display_name
-	_name_label.text = shown_name
-	_name_label.visible = shown_name != ""
-	var color := _theme.name_color if _theme != null else Color.WHITE
-	if _speaker != null and _speaker.name_color.a > 0.0:
-		color = _speaker.name_color
-	_name_label.add_theme_color_override("font_color", color)
-	_portrait.texture = _speaker.portrait if _speaker != null else null
-	_portrait.visible = _portrait.texture != null
+	var shown_name := _speaker_name()
+	if _name_label != null:
+		_name_label.text = shown_name
+		_name_label.visible = shown_name != ""
+		if _speaker != null and _speaker.name_color.a > 0.0:
+			_name_label.add_theme_color_override("font_color", _speaker.name_color)
+		elif _custom_box:
+			# A custom box keeps the colour its scene gives the name.
+			if _scene_name_color != null:
+				_name_label.add_theme_color_override("font_color", _scene_name_color)
+			else:
+				_name_label.remove_theme_color_override("font_color")
+		else:
+			_name_label.add_theme_color_override("font_color", _theme.name_color if _theme != null else Color.WHITE)
+	if _portrait != null:
+		_portrait.texture = _speaker.portrait if _speaker != null else null
+		_portrait.visible = _portrait.texture != null
+	if _portrait_frame != null:
+		_portrait_frame.visible = _speaker != null and _speaker.portrait != null
+
+
+# The current speaker's name as displayed (translated), or "".
+func _speaker_name() -> String:
+	if _speaker == null or _speaker.display_name == "":
+		return ""
+	if _resource != null and _resource.use_translation:
+		return tr(_speaker.display_name)
+	return _speaker.display_name
 
 
 # Takes the inline tags out of `line` into _marks and returns the text to show.
@@ -675,6 +756,9 @@ func _fit_bubble() -> void:
 	var font := _label.get_theme_font("normal_font")
 	var font_size := _label.get_theme_font_size("normal_font_size")
 	var text_width := font.get_multiline_string_size(_label.get_parsed_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if _custom_box:
+		_fit_custom_bubble(ceilf(text_width))
+		return
 	var style := _box.get_theme_stylebox("panel")
 	var chrome := _theme.padding.x * 2.0 + style.get_margin(SIDE_LEFT) + style.get_margin(SIDE_RIGHT)
 	if _portrait.visible:
@@ -694,6 +778,21 @@ func _fit_bubble() -> void:
 	# The wrapped label only knows its height once it has its new width, which
 	# happens on the next layout pass; shrink the box again then, or it keeps the
 	# height measured at the old, narrower width.
+	_shrink_bubble.call_deferred()
+
+
+# A custom box's frame is unknown: lay the text out on one line, measure how
+# much wider the whole box is, and wrap the text if that passes the limit.
+func _fit_custom_bubble(text_width: float) -> void:
+	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_label.custom_minimum_size.x = text_width
+	var chrome := _box.get_combined_minimum_size().x - text_width
+	var room := maxf(_theme.bubble_max_width - chrome, 1.0)
+	if text_width > room:
+		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label.custom_minimum_size.x = room
+	_box.reset_size()
+	_place_bubble()
 	_shrink_bubble.call_deferred()
 
 

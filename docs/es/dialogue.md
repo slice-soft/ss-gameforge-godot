@@ -26,6 +26,7 @@ caja de diálogo en pantalla o un globo sobre un personaje, en 2D o en 3D
 - `@export layout`: `SCREEN` (caja abajo) o `BUBBLE` (globo).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` o `NONE`.
 - `DialogueView3D` es un globo `Node3D` que envuelve un `DialogueView`.
+- `@export box_scene`: tu propia escena para la caja; `get_box()` la devuelve.
 - Fuentes mezcladas y alfabetos propios (fuentes en el Área de Uso Privado) en una línea; `text_processor` convierte tu propio marcado en BBCode.
 - `DialogueSpeaker` da a una línea nombre, retrato y voz; `get_speaker()` devuelve el actual.
 - Las etiquetas `[wait]`, `[speed]` y `[emit]` dentro de una línea pausan, cambian la velocidad o lanzan `dialogue_event(name)`.
@@ -384,6 +385,49 @@ a saltar de línea (layout `BUBBLE`, por defecto 320 px).
 Para una caja con textura, define `background_texture` (se dibuja como 9-slice,
 con `texture_patch_margin` píxeles de borde sin estirar). `background_color`
 entonces tiñe la textura, y el borde y las esquinas se ignoran.
+
+## Uso: tu propia caja
+
+Cuando el tema no alcanza (retrato a la derecha, una pestaña flotante con el
+nombre, un marco de varias piezas, partes animadas), haz tu propia escena para
+la caja y asígnala a `box_scene`:
+
+```gdscript
+dialogue_view.box_scene = preload("res://ui/mi_caja_dialogo.tscn")
+```
+
+La raíz de la escena es la caja. Hazla un `Container` (`PanelContainer`,
+`VBoxContainer`...) para que tome el tamaño de su contenido. Dentro, en
+cualquier lugar y a cualquier profundidad, la vista busca estos nodos por nombre:
+
+| Nodo | Tipo | |
+|---|---|---|
+| `DialogueText` | `RichTextLabel` | Obligatorio. Activa `fit_content`. |
+| `SpeakerName` | `Label` | Opcional. Se oculta cuando la línea no tiene personaje. |
+| `Portrait` | `TextureRect` | Opcional. Se oculta cuando el personaje no tiene retrato. |
+| `PortraitFrame` | cualquier `Control` | Opcional. Se muestra y oculta con el retrato, para un marco alrededor. |
+
+```
+MiCajaDialogo (VBoxContainer)
+├── NameTag (PanelContainer)
+│   └── SpeakerName (Label)
+└── Body (PanelContainer)
+    └── Row (HBoxContainer)
+        ├── DialogueText (RichTextLabel)
+        └── PortraitFrame (PanelContainer)
+            └── Portrait (TextureRect)
+```
+
+- La vista sigue haciendo todo lo demás: tipeo, voz, etiquetas, entrada,
+  historial, animaciones de abrir y cerrar, ocultar. Funciona en los dos layouts
+  y en `DialogueView3D` (también tiene `box_scene`).
+- La escena conserva su propio estilo: `dialogue_theme` entonces solo ubica la
+  caja (`position_margin` en `SCREEN`, `bubble_max_width` en `BUBBLE`). El
+  `name_color` de un personaje sigue mandando sobre el color de la escena.
+- `get_box()` devuelve la caja, para llegar a tus propios nodos, por ejemplo para
+  cambiar un marco según el personaje en `line_changed`.
+- Asigna `box_scene` antes de que la vista entre al árbol. Una escena sin
+  `DialogueText` vuelve a la caja incluida, con un error.
 
 ## BBCode
 

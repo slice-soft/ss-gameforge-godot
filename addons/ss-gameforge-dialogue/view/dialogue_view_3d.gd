@@ -34,6 +34,8 @@ const _VIEW_SCENE := preload("res://addons/ss-gameforge-dialogue/scenes/dialogue
 @export var history: DialogueHistory
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
+## Optional: your own scene for the bubble. See DialogueView.box_scene.
+@export var box_scene: PackedScene
 ## Optional line processor. See DialogueView.text_processor.
 var text_processor: Callable:
 	set(value):
@@ -96,6 +98,7 @@ func _ready() -> void:
 	_view.history = history
 	_view.voice_bus = voice_bus
 	_view.text_processor = text_processor
+	_view.box_scene = box_scene
 	_viewport.add_child(_view)
 	history = _view.history
 	_view.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -158,6 +161,11 @@ func is_playing() -> bool:
 ## Who says the line on screen, or null.
 func get_speaker() -> DialogueSpeaker:
 	return _view.get_speaker()
+
+
+## The bubble's box: the built-in one or your box_scene's root.
+func get_box() -> Control:
+	return _view.get_box()
 
 
 ## The DialogueView inside the bubble, for anything not forwarded here.

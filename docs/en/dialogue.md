@@ -26,6 +26,7 @@ dialogue box or a speech bubble over a character, in 2D or 3D
 - `@export layout`: `SCREEN` (bottom box) or `BUBBLE` (speech bubble).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` or `NONE`.
 - `DialogueView3D` is a `Node3D` speech bubble wrapping a `DialogueView`.
+- `@export box_scene`: your own scene for the box; `get_box()` returns it.
 - Mixed fonts and custom scripts (Private Use Area fonts) in one line; `text_processor` turns your own markup into BBCode.
 - `DialogueSpeaker` gives a line a name, portrait and voice; `get_speaker()` returns the current one.
 - Inline tags `[wait]`, `[speed]` and `[emit]` pause, change speed or fire `dialogue_event(name)` mid-line.
@@ -376,6 +377,49 @@ The theme covers the box (`background_color`, `border_color`, `border_width`,
 For a textured box, set `background_texture` (drawn as a 9-slice, with
 `texture_patch_margin` pixels of unstretched border). `background_color` then
 tints the texture, and the border and corner settings are ignored.
+
+## Usage: your own box
+
+When the theme is not enough (portrait on the right, a floating name tag, a
+frame made of several pieces, animated parts), make your own scene for the box
+and assign it to `box_scene`:
+
+```gdscript
+dialogue_view.box_scene = preload("res://ui/my_dialogue_box.tscn")
+```
+
+The scene's root is the box. Make it a `Container` (`PanelContainer`,
+`VBoxContainer`...) so it sizes to its content. Inside, anywhere and at any depth,
+the view looks for these nodes by name:
+
+| Node | Type | |
+|---|---|---|
+| `DialogueText` | `RichTextLabel` | Required. Turn on `fit_content`. |
+| `SpeakerName` | `Label` | Optional. Hidden when the line has no speaker. |
+| `Portrait` | `TextureRect` | Optional. Hidden when the speaker has no portrait. |
+| `PortraitFrame` | any `Control` | Optional. Shown and hidden with the portrait, for a frame around it. |
+
+```
+MyDialogueBox (VBoxContainer)
+├── NameTag (PanelContainer)
+│   └── SpeakerName (Label)
+└── Body (PanelContainer)
+    └── Row (HBoxContainer)
+        ├── DialogueText (RichTextLabel)
+        └── PortraitFrame (PanelContainer)
+            └── Portrait (TextureRect)
+```
+
+- The view keeps doing everything else: typing, voice, inline tags, input,
+  history, open and close animations, hiding. It works in both layouts and in
+  `DialogueView3D` (it has `box_scene` too).
+- The scene keeps its own look: `dialogue_theme` then only places the box
+  (`position_margin` in `SCREEN`, `bubble_max_width` in `BUBBLE`). A speaker's
+  `name_color` still wins over the scene's name colour.
+- `get_box()` returns the box, to reach your own nodes, for example to change a
+  frame per speaker on `line_changed`.
+- Set `box_scene` before the view enters the tree. A scene without a
+  `DialogueText` falls back to the built-in box, with an error.
 
 ## BBCode
 
