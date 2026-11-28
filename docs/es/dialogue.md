@@ -27,7 +27,8 @@ caja de diálogo en pantalla o un globo sobre un personaje, en 2D o en 3D
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` o `NONE`.
 - `DialogueView3D` es un globo `Node3D` que envuelve un `DialogueView`.
 - `DialogueSpeaker` da a una línea nombre, retrato y voz; `get_speaker()` devuelve el actual.
-- Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_finished`.
+- Las etiquetas `[wait]`, `[speed]` y `[emit]` dentro de una línea pausan, cambian la velocidad o lanzan `dialogue_event(name)`.
+- Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
 - `@export skip_action` es la acción de entrada que salta el tipeo o avanza. Por defecto `ui_accept`.
 - `DialogueResource` contiene las líneas y toda la configuración de tiempos y animación.
 - `DialogueConstants.AdvanceMode`: `AUTO`, `MANUAL`, `HYBRID`.
@@ -219,6 +220,48 @@ que quepan el retrato y el nombre. La voz suena en `voice_bus` (por defecto
 Para cualquier otra cosa por carácter — mover la boca, tu propio sistema de
 sonido — conecta `character_typed(character)`, que se emite con cada carácter
 que aparece.
+
+## Uso: pausas, velocidad y eventos dentro de una línea
+
+Escribe estas etiquetas dentro de una línea. Actúan mientras se escribe y nunca
+se ven en pantalla ni en el historial:
+
+| Etiqueta | Hace |
+|---|---|
+| `[wait=0.8]` | Pausa el tipeo ahí 0.8 s. `[wait]` solo pausa 0.5 s. |
+| `[speed=2]...[/speed]` | Escribe esa parte 2× más rápido; `0.5` es la mitad. `[/speed]` vuelve a la normal. |
+| `[emit=nombre]` | Emite `dialogue_event("nombre")` cuando el tipeo llega a ese punto. |
+
+```gdscript
+resource.dialogues = [
+	"Espera...[wait=0.8] ¿escuchaste eso?[emit=thunder]",
+	"[speed=0.3]Muy... despacio...[/speed] ¡AHORA RÁPIDO!",
+]
+
+func _ready() -> void:
+	$DialogueView.dialogue_event.connect(_on_dialogue_event)
+
+func _on_dialogue_event(event_name: String) -> void:
+	match event_name:
+		"thunder":
+			$Camera.shake()
+			$Thunder.play()
+```
+
+`[emit]` sirve para lo que el juego deba hacer en esa palabra exacta: sacudir la
+cámara, un sonido, cambiar el retrato. El nombre es texto libre, así que
+`[emit=cara:enojada]` también funciona; sepáralo tú.
+
+- Las etiquetas se mezclan con BBCode (`[b]Corre[/b][wait] ¡ya!`) y funcionan en
+  texto traducido, así cada traductor mueve las pausas donde su idioma las pida.
+- Saltar una línea la muestra completa de una vez y emite los eventos que aún
+  no había alcanzado, en orden, para que el juego no se pierda ninguno. Volver
+  con `back()` a una línea no emite sus eventos otra vez.
+- Una etiqueta con un valor inválido (`[wait=x]`, `[speed=0]`, `[emit=]`) se
+  quita del texto con un aviso. Para mostrar una etiqueta como texto, escribe
+  `[lb]wait]`.
+
+`DialogueView3D` también reenvía `dialogue_event`.
 
 ## Uso: historial y volver atrás
 
