@@ -22,7 +22,6 @@ signal conflict_detected(action_name: String, conflicting_actions: Array[String]
 ## Covers other actions and the other slots or side of the same action.
 enum ConflictPolicy {
 	SWAP,    ## The clashing slot takes the binding this slot had before; extra clashes are cleared.
-	REPLACE, ## The clashing slots are cleared; this slot keeps the new input.
 	REJECT,  ## The new input is refused; this slot keeps what it had.
 	ALLOW,   ## Both keep the input (show a warning). For inputs shared across contexts.
 }
@@ -62,8 +61,6 @@ enum ConflictPolicy {
 @export var conflict_text: String = "Also used by: %s"
 ## SWAP. %s = the clashing rows.
 @export var swapped_text: String = "Swapped with: %s"
-## REPLACE. %s = the clashing rows.
-@export var replaced_text: String = "Removed from: %s"
 ## REJECT. %s = the clashing rows.
 @export var rejected_text: String = "Already used by: %s"
 @export var reset_text: String = "Reset to defaults"
@@ -293,8 +290,6 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 		match conflict_policy:
 			ConflictPolicy.SWAP:
 				_swap(clashes)
-			ConflictPolicy.REPLACE:
-				_clear(clashes)
 			ConflictPolicy.REJECT:
 				_restore_slot(info)
 	_save()
@@ -314,7 +309,6 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 		conflict_detected.emit(action_name, actions)
 		var text: String = {
 			ConflictPolicy.SWAP: swapped_text,
-			ConflictPolicy.REPLACE: replaced_text,
 			ConflictPolicy.REJECT: rejected_text,
 			ConflictPolicy.ALLOW: conflict_text,
 		}[conflict_policy]
@@ -376,16 +370,6 @@ func _swap(clashes: Array[Dictionary]) -> void:
 			player.set_binding(c["action"], c["slot"], _previous.duplicate(), c["negative"])
 		else:
 			player.remove_binding(c["action"], c["slot"], c["negative"])
-
-
-# Removes every clashing slot, last first so earlier indices stay valid.
-func _clear(clashes: Array[Dictionary]) -> void:
-	var player := _player()
-	if player == null:
-		return
-	for k in range(clashes.size() - 1, -1, -1):
-		var c: Dictionary = clashes[k]
-		player.remove_binding(c["action"], c["slot"], c["negative"])
 
 
 # Puts back what the captured slot had before (or empties it).

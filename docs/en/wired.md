@@ -273,13 +273,12 @@ Q on "Dash":
 | Policy | Result |
 |---|---|
 | `SWAP` (default) | Dash gets Q, and Jump gets Dash's old key. Any extra clash is cleared. |
-| `REPLACE` | Dash gets Q, and Jump's slot is left empty. |
 | `REJECT` | Refused: Dash keeps what it had and the menu says Q is already used. |
 | `ALLOW` | Both keep Q, with a warning. For inputs shared across contexts. |
 
-With `SWAP`, `REPLACE` and `REJECT` one input never ends up doing two things.
-Each policy shows its own status line (`swapped_text`, `replaced_text`,
-`rejected_text`, `conflict_text`).
+With `SWAP` and `REJECT` one input never ends up doing two things, and no
+action is left without a binding. Each policy shows its own status line
+(`swapped_text`, `rejected_text`, `conflict_text`).
 
 Signals: `closed`, `binding_changed(action_name, slot, negative)` (not emitted
 when `REJECT` refuses) and `conflict_detected(action_name, conflicting_actions)`.

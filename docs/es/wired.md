@@ -280,13 +280,12 @@ decide qué pasa. Con Q en "Jump" y el jugador poniendo Q en "Dash":
 | Política | Resultado |
 |---|---|
 | `SWAP` (por defecto) | Dash queda con Q y Jump recibe la tecla vieja de Dash. Cualquier otro conflicto se vacía. |
-| `REPLACE` | Dash queda con Q y la ranura de Jump queda vacía. |
 | `REJECT` | Se rechaza: Dash conserva lo que tenía y el menú avisa que Q ya está en uso. |
 | `ALLOW` | Ambos se quedan con Q, con un aviso. Para entradas compartidas entre contextos. |
 
-Con `SWAP`, `REPLACE` y `REJECT` una entrada nunca termina haciendo dos cosas.
-Cada política muestra su propia línea de estado (`swapped_text`,
-`replaced_text`, `rejected_text`, `conflict_text`).
+Con `SWAP` y `REJECT` una entrada nunca termina haciendo dos cosas y ninguna
+acción queda sin binding. Cada política muestra su propia línea de estado
+(`swapped_text`, `rejected_text`, `conflict_text`).
 
 Señales: `closed`, `binding_changed(action_name, slot, negative)` (no se emite
 cuando `REJECT` rechaza) y `conflict_detected(action_name, conflicting_actions)`.
