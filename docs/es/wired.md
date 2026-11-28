@@ -271,6 +271,10 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |
 | `focus_on_show` | `true` | Enfoca la primera ranura al mostrarse, para navegar con mando. |
+| `show_glyphs` | `true` | Muestra íconos en las ranuras; desactivado = solo texto. |
+| `glyph_set` | set por defecto | Tus propios íconos (ver *familias de mando e íconos de botones*). Una ranura sin ícono muestra su nombre en texto. |
+| `pad_family` | Auto | Nombres e íconos de esta familia de mando. Auto sigue el mando que usa el jugador y se actualiza al cambiar. |
+| `glyph_size` | `40` | Alto del ícono en píxeles. |
 | Grupo de textos | inglés | Título, avisos y botones; cada uno pasa por `tr()`. |
 
 Un conflicto es que la nueva entrada ya esté en otra ranura del mismo jugador:
@@ -341,6 +345,110 @@ func _enter_tree() -> void:
 
 > `load_config()` limpia todas las plantillas **y jugadores** existentes antes de
 > aplicar la configuración. Llámalo durante el arranque, no a mitad de partida.
+
+## Uso: familias de mando e íconos de botones
+
+Wired sabe qué tipo de mando tiene un jugador y qué dispositivo está usando en
+ese momento, así los avisos pueden decir "Presiona Ⓐ", "Presiona ✕" o
+"Presiona E" según cambie el jugador.
+
+```gdscript
+var family := GWInputManager.i.get_pad_family(0)       # GWDevice.PadFamily
+var on_pad := GWInputManager.i.is_using_gamepad(0)
+
+GWInputManager.i.active_device_changed.connect(func(player_id, device_id):
+	refresh_prompts()   # device_id -1 = teclado/ratón
+)
+```
+
+- **La familia** (`GENERIC`, `XBOX`, `PLAYSTATION`, `SWITCH`) sale del vendor
+  id USB del mando cuando la plataforma lo informa, si no, de su nombre.
+  `get_pad_family()` usa el mando en el que el jugador presionó algo por última
+  vez, o su primer mando.
+- **El dispositivo activo** cambia solo con pulsaciones: soltar, un poco de
+  movimiento del stick o mover el ratón nunca lo cambian.
+- **El modelo** (`GWDevice.PadModel`: `XBOX_360`, `XBOX_ONE`, `XBOX_SERIES`,
+  `DUALSHOCK_3`, `DUALSHOCK_4`, `DUALSENSE`, `SWITCH_PRO`, `JOY_CON`,
+  `GAMECUBE`, o `UNKNOWN`) sale del product id USB o del nombre:
+  `get_pad_model(player_id)`. Los mandos de terceros se reportan como el modelo
+  que emulan (un 8BitDo en modo X es un mando Xbox, en modo Switch un Pro
+  Controller). `GWDevice.vendor_id` / `product_id` guardan los ids crudos.
+
+### Avisos por jugador
+
+Pide una acción y un jugador y obtienes lo que ese jugador presionaría **en
+este momento**: la tecla si está en el teclado, el botón del mando (con el
+nombre y el dibujo de su mando) si está en un mando. Un jugador: omite el id.
+Dos o más: pasa el id de cada uno.
+
+```gdscript
+prompt_icon.texture = GWInputManager.i.get_action_glyph("jump")       # jugador 0
+p2_icon.texture = GWInputManager.i.get_action_glyph("jump", 1)         # jugador 1
+prompt_text.text = GWInputManager.i.get_action_label("interact", 0)    # "E" o "Pad Cross"
+GWInputManager.i.get_action_glyph("move_x", 0, true)                   # el lado negativo de un eje
+GWInputManager.i.get_active_device(0)                                  # el GWDevice en uso
+```
+
+Actualízalos con `active_device_changed`. `get_action_binding()` devuelve el
+binding en sí, y `get_action_glyph()` acepta tu propio `GWGlyphSet` como último
+argumento.
+
+### Nombres por familia
+
+`get_display_name(family)` nombra las entradas del mando como las imprime ese
+mando. Sin familia no cambia (`Pad A`):
+
+| Binding | `XBOX` | `PLAYSTATION` | `SWITCH` |
+|---|---|---|---|
+| `JOY_BUTTON_A` (abajo) | `Pad A` | `Pad Cross` | `Pad B` |
+| `JOY_BUTTON_Y` (arriba) | `Pad Y` | `Pad Triangle` | `Pad X` |
+| Hombro / gatillo izquierdo | `Pad LB` / `Pad LT` | `Pad L1` / `Pad L2` | `Pad L` / `Pad ZL` |
+| Stick izquierdo arriba | `Pad LS ↑` | `Pad L3 ↑` | `Pad LS ↑` |
+
+En Switch los nombres siguen la **posición** del botón: el `JOY_BUTTON_A` de
+Godot es el botón de abajo, que Nintendo llama B.
+
+### Texturas de íconos: `GWGlyphSet`
+
+Wired trae un set por defecto: mandos de Xbox, PlayStation, Switch y
+genéricos, teclas del teclado y botones del ratón, dibujados para el addon (sin
+licencias de terceros). `GWGlyphSet.get_default()` lo devuelve:
+
+```gdscript
+var family := GWInputManager.i.get_pad_family(0)
+icon.texture = GWGlyphSet.get_default().texture_for(binding, family)
+```
+
+Para usar tu propio arte, un `GWGlyphSet` asocia **ids de ícono** a texturas,
+así sirve cualquier pack de íconos (por ejemplo el gratuito *Input Prompts* de
+Kenney, CC0). Nombra los archivos con los ids y apunta `folder` a ellos. Dale el
+set por defecto como `fallback` para reemplazar solo algunas imágenes:
+
+```gdscript
+var glyphs := GWGlyphSet.new()
+glyphs.folder = "res://ui/prompts"            # xbox_a.png, ps_cross.png, key_space.png...
+glyphs.fallback = GWGlyphSet.get_default()   # lo que falte sale del set por defecto
+
+var binding: GWBinding = player.actions["jump"].bindings[1]
+icon.texture = glyphs.texture_for(binding, GWInputManager.i.get_pad_family(0))
+```
+
+`textures` (un diccionario id → `Texture2D`) reemplaza archivos sueltos, y
+`fallback` es otro set donde buscar. Si no hay textura, `texture_for()`
+devuelve `null` y muestras el nombre en texto.
+
+Ids de ícono (`GWBinding.get_glyph_ids(family)` los lista, del más específico
+al más general):
+
+| Entrada | Ids |
+|---|---|
+| Teclas | `key_` + la etiqueta de la tecla en la distribución del jugador, luego su nombre US-QWERTY, en minúsculas: `key_w`, `key_space`, `key_escape` |
+| Ratón | `mouse_left`, `mouse_right`, `mouse_middle`, `mouse_wheel_up`, `mouse_wheel_down` |
+| Xbox | `xbox_a`, `xbox_b`, `xbox_x`, `xbox_y`, `xbox_lb`, `xbox_rb`, `xbox_lt`, `xbox_rt`, `xbox_view`, `xbox_menu`, `xbox_ls`, `xbox_rs` |
+| PlayStation | `ps_cross`, `ps_circle`, `ps_square`, `ps_triangle`, `ps_l1`, `ps_r1`, `ps_l2`, `ps_r2`, `ps_share`, `ps_options`, `ps_l3`, `ps_r3` |
+| Switch | `switch_b`, `switch_a`, `switch_y`, `switch_x`, `switch_l`, `switch_r`, `switch_zl`, `switch_zr`, `switch_minus`, `switch_plus` |
+| Cualquier familia | `<familia>_dpad_up/down/left/right`, `<familia>_ls_up/down/left/right`, `<familia>_rs_…` |
+| Genérico | `pad_a`, `pad_b`, `pad_lb`, `pad_lt`, `pad_back`, `pad_start`… (también se prueban después del id de la familia) |
 
 ## Acciones de eje
 

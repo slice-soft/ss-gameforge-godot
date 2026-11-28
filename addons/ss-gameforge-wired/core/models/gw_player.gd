@@ -6,6 +6,9 @@ class_name GWPlayer
 signal device_assigned(device_id: int)
 signal device_unassigned(device_id: int)
 signal action_rebound(action_name: String)
+## The player pressed something on a different device than last time
+## (-1 = keyboard/mouse). Use it to swap on-screen prompts.
+signal active_device_changed(device_id: int)
 
 ## Unique identifier for this player.
 var player_id: int = 0
@@ -20,6 +23,8 @@ var accepts_keyboard: bool = false
 var accepts_any_gamepad: bool = false
 ## Private copies of all registered actions keyed by action_name.
 var actions: Dictionary = {}
+## Device this player last pressed something on (-1 = keyboard/mouse, -2 = none yet).
+var last_device_id: int = -2
 
 ## Returns the gamepad ids an any-gamepad player may read. GWInputManager
 ## replaces it so pads owned by other players are left out.
@@ -159,6 +164,7 @@ func feed_event(event: InputEvent) -> void:
 	_last_event_released.clear()
 	if not _event_belongs_to_player(event):
 		return
+	_track_active_device(event)
 	var devs := get_active_device_ids()
 	# Physics frames advance at the start of each step, so an event handled
 	# outside a step belongs to the next one.
@@ -306,6 +312,33 @@ func _get_action(action_name: String) -> GWAction:
 			push_warning("[GWPlayer] Action not found: %s" % action_name)
 		return null
 	return actions[action_name] as GWAction
+
+
+# Presses (not releases, small stick drift or mouse motion) mark the device the
+# player is using.
+func _track_active_device(event: InputEvent) -> void:
+	var device := -2
+	if event is InputEventKey:
+		if event.is_pressed() and not event.is_echo():
+			device = -1
+	elif event is InputEventMouseButton:
+		if event.is_pressed():
+			device = -1
+	elif event is InputEventJoypadButton:
+		if event.is_pressed():
+			device = event.device
+	elif event is InputEventJoypadMotion:
+		if absf(event.axis_value) > 0.5:
+			device = event.device
+	if device == -2 or device == last_device_id:
+		return
+	last_device_id = device
+	active_device_changed.emit(device)
+
+
+## True when the last device this player pressed something on is a gamepad.
+func is_using_gamepad() -> bool:
+	return last_device_id >= 0
 
 
 func _event_belongs_to_player(event: InputEvent) -> bool:
