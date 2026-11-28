@@ -208,32 +208,88 @@ func _disc(c: Control, center: Vector2, r: float, fill: Color) -> void:
 	c.draw_circle(center, r, fill, true, -1.0, true)
 
 
+# A glossy button: dark rim, radial shading and a soft highlight on top.
+func _glossy(c: Control, center: Vector2, r: float, base: Color) -> void:
+	c.draw_circle(center, r + 4, Color("0b0c10"), true, -1.0, true)
+	var steps := 18
+	var hi := center + Vector2(0, -r * 0.3)
+	for i in steps:
+		var t := float(i) / steps
+		var col := base.darkened(0.3).lerp(base.lightened(0.12), t)
+		c.draw_circle(center.lerp(hi, t), r * (1.0 - t * 0.75), col, true, -1.0, true)
+	for k in 4:
+		var f := 1.0 - k * 0.2
+		_ellipse(c, center + Vector2(0, -r * 0.52), Vector2(r * 0.6 * f, r * 0.24 * f), Color(1, 1, 1, 0.05))
+
+
+func _ellipse(c: Control, center: Vector2, radii: Vector2, color: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 40:
+		var a := TAU * i / 40.0
+		pts.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
+	c.draw_colored_polygon(pts, color)
+
+
+func _shadow_text(c: Control, text: String, center: Vector2, size: int, color: Color) -> void:
+	_text(c, text, center + Vector2(0, 2), size, Color(0, 0, 0, 0.45))
+	_text(c, text, center, size, color)
+
+
+# GameCube-style bean around the big A button.
+func _bean(c: Control, center: Vector2, arc_center: Vector2, from_deg: float, to_deg: float, color: Color) -> void:
+	var a0 := deg_to_rad(from_deg)
+	var a1 := deg_to_rad(to_deg)
+	var rad := center.distance_to(arc_center)
+	c.draw_arc(arc_center, rad, a0, a1, 32, Color("0b0c10"), 36, true)
+	for a in [a0, a1]:
+		c.draw_circle(arc_center + Vector2(cos(a), sin(a)) * rad, 18, Color("0b0c10"), true, -1.0, true)
+	c.draw_arc(arc_center, rad, a0, a1, 32, color, 28, true)
+	for a in [a0, a1]:
+		c.draw_circle(arc_center + Vector2(cos(a), sin(a)) * rad, 14, color, true, -1.0, true)
+	c.draw_arc(arc_center, rad + 6, a0 + 0.15, a1 - 0.15, 24, Color(1, 1, 1, 0.25), 5, true)
+
+
 func _face(c: Control, s: Dictionary) -> void:
 	var center := Vector2(H, H) / 2.0
 	var family: int = s["family"]
 	match family:
-		1: # Xbox: coloured disc, white letter
-			_disc(c, center, 40, XBOX_COLORS.get(s["name"], C_BASE))
-			_text(c, s["label"], center, 46)
-		2: # PlayStation: dark disc, coloured symbol
-			_disc(c, center, 40, C_BASE)
-			var col: Color = PS_COLORS[s["name"]]
+		1: # Xbox: glossy black button, coloured letter
+			_glossy(c, center, 40, Color("1d1f25"))
+			_shadow_text(c, s["label"], center, 50, XBOX_COLORS.get(s["name"], C_TEXT))
+		2: # PlayStation: glossy silver button, dark tinted symbol
+			_glossy(c, center, 40, Color("c4c8d0"))
+			var col: Color = (PS_COLORS[s["name"]] as Color).darkened(0.35)
+			for pass_i in 2:
+				var off := Vector2(0, 2) if pass_i == 0 else Vector2.ZERO
+				var cc := center + off
+				var draw_col := Color(0, 0, 0, 0.3) if pass_i == 0 else col
+				match s["name"]:
+					"cross":
+						c.draw_line(cc + Vector2(-17, -17), cc + Vector2(17, 17), draw_col, 8, true)
+						c.draw_line(cc + Vector2(17, -17), cc + Vector2(-17, 17), draw_col, 8, true)
+					"circle":
+						c.draw_arc(cc, 19, 0, TAU, 48, draw_col, 8, true)
+					"square":
+						c.draw_rect(Rect2(cc - Vector2(17, 17), Vector2(34, 34)), draw_col, false, 8)
+					"triangle":
+						var pts := PackedVector2Array([cc + Vector2(0, -21), cc + Vector2(21, 15), cc + Vector2(-21, 15), cc + Vector2(0, -21)])
+						c.draw_polyline(pts, draw_col, 8, true)
+		3: # Nintendo, GameCube style
 			match s["name"]:
-				"cross":
-					c.draw_line(center + Vector2(-17, -17), center + Vector2(17, 17), col, 7, true)
-					c.draw_line(center + Vector2(17, -17), center + Vector2(-17, 17), col, 7, true)
-				"circle":
-					c.draw_arc(center, 19, 0, TAU, 48, col, 7, true)
-				"square":
-					c.draw_rect(Rect2(center - Vector2(17, 17), Vector2(34, 34)), col, false, 7)
-				"triangle":
-					var pts := PackedVector2Array([center + Vector2(0, -21), center + Vector2(20, 14), center + Vector2(-20, 14), center + Vector2(0, -21)])
-					c.draw_polyline(pts, col, 7, true)
-		3: # Switch: dark disc, white letter
-			_disc(c, center, 40, C_BASE)
-			_text(c, s["label"], center, 46)
-		_: # Generic: four dots, the pressed position lit
-			_disc(c, center, 40, C_BASE)
+				"a": # big green A
+					_glossy(c, center, 42, Color("2fb34a"))
+					_shadow_text(c, "A", center, 52, C_TEXT)
+				"b": # smaller red B
+					_glossy(c, center, 32, Color("d8333a"))
+					_shadow_text(c, "B", center, 40, C_TEXT)
+				"x": # bean over the top
+					_bean(c, center + Vector2(0, -8), center + Vector2(0, 26), -150, -30, Color("c9ccd3"))
+					_shadow_text(c, "X", center + Vector2(0, -8), 30, Color("2b2f3a"))
+				_: # "y": bean on the left
+					_bean(c, center + Vector2(-8, 0), center + Vector2(26, 0), 120, 240, Color("c9ccd3"))
+					_shadow_text(c, "Y", center + Vector2(-8, 0), 30, Color("2b2f3a"))
+		_: # Generic: glossy dark button, the pressed position lit
+			_glossy(c, center, 40, C_BASE)
 			var offsets := {"top": Vector2(0, -20), "bottom": Vector2(0, 20), "left": Vector2(-20, 0), "right": Vector2(20, 0)}
 			for p in offsets:
 				var lit: bool = p == s["pos"]
@@ -241,13 +297,14 @@ func _face(c: Control, s: Dictionary) -> void:
 
 
 func _shoulder(c: Control, s: Dictionary) -> void:
-	_rounded(c, Rect2(6, 24, H - 12, 48), 14, C_BASE, C_EDGE, 3)
-	_text(c, s["label"], Vector2(H / 2.0, 48), 32)
+	var gc: bool = s["family"] == 3
+	_rounded(c, Rect2(6, 24, H - 12, 48), 14, Color("a7abb5") if gc else C_BASE, C_EDGE, 3)
+	_text(c, s["label"], Vector2(H / 2.0, 48), 32, Color("2b2f3a") if gc else C_TEXT)
 
 
 func _trigger(c: Control, s: Dictionary) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = C_BASE
+	sb.bg_color = Color("6a4bc7") if s["family"] == 3 else C_BASE
 	sb.border_color = C_EDGE
 	sb.set_border_width_all(3)
 	sb.corner_radius_top_left = 30
@@ -261,6 +318,16 @@ func _trigger(c: Control, s: Dictionary) -> void:
 
 func _pill(c: Control, s: Dictionary) -> void:
 	var label: String = s["label"]
+	if s["family"] == 1 and label in ["Menu", "View"]:
+		var center := Vector2(H, H) / 2.0
+		_glossy(c, center, 34, Color("1d1f25"))
+		if label == "Menu":
+			for dy in [-9, 0, 9]:
+				c.draw_line(center + Vector2(-13, dy), center + Vector2(13, dy), C_TEXT, 4, true)
+		else:
+			_rounded(c, Rect2(center + Vector2(-14, -12), Vector2(18, 16)), 3, Color.TRANSPARENT, C_TEXT, 3)
+			_rounded(c, Rect2(center + Vector2(-4, -4), Vector2(18, 16)), 3, Color("1d1f25"), C_TEXT, 3)
+		return
 	var size := 40 if label.length() == 1 else (22 if label.length() > 5 else 26)
 	_rounded(c, Rect2(4, 28, H - 8, 40), 20, C_BASE, C_EDGE, 3)
 	_text(c, label, Vector2(H / 2.0, 48), size)
