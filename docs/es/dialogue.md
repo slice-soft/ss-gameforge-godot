@@ -26,7 +26,7 @@ caja de diálogo en pantalla o un globo sobre un personaje, en 2D o en 3D
 - `@export layout`: `SCREEN` (caja abajo) o `BUBBLE` (globo).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` o `NONE`.
 - `DialogueView3D` es un globo `Node3D` que envuelve un `DialogueView`.
-- `text_processor`: `Callable` opcional para convertir tu propio marcado en BBCode antes de mostrar una línea.
+- Fuentes mezcladas y alfabetos propios (fuentes en el Área de Uso Privado) en una línea; `text_processor` convierte tu propio marcado en BBCode.
 - `DialogueSpeaker` da a una línea nombre, retrato y voz; `get_speaker()` devuelve el actual.
 - Las etiquetas `[wait]`, `[speed]` y `[emit]` dentro de una línea pausan, cambian la velocidad o lanzan `dialogue_event(name)`.
 - Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
@@ -264,12 +264,28 @@ cámara, un sonido, cambiar el retrato. El nombre es texto libre, así que
 
 `DialogueView3D` también reenvía `dialogue_event`.
 
+## Uso: alfabetos propios y fuentes mezcladas
+
+Una línea puede mezclar fuentes: una parte con la fuente de tu juego y otra con
+otra distinta, como un alfabeto inventado (runas, una escritura alienígena o
+antigua, un idioma construido). Las fuentes también pueden dibujar sus glifos en
+el Área de Uso Privado de Unicode (U+E000 en adelante), que es donde la mayoría
+de fuentes de alfabetos propios los ponen. El tipeo, la voz,
+`character_typed` y las etiquetas funcionan igual a través de los cambios de
+fuente.
+
+Solo con BBCode:
+
+```gdscript
+"El letrero dice: [font=res://fonts/runas.ttf]hola viajero[/font]"
+```
+
 ### Tu propio marcado: `text_processor`
 
-`text_processor` es un `Callable` opcional que recibe cada línea después de la
-traducción y antes de leer las etiquetas de arriba, y devuelve el texto a
-mostrar. Úsalo para un marcado propio, como un alfabeto inventado dibujado con
-una fuente propia:
+Para escribir `[runa]...[/runa]` en vez del BBCode completo, o para convertir el
+texto (un transliterador de tu idioma a los glifos del alfabeto), define
+`text_processor`. Es un `Callable` opcional que recibe cada línea después de la
+traducción y antes de leer las etiquetas, y devuelve el texto a mostrar:
 
 ```gdscript
 # [runa]hola[/runa] -> el mismo texto con la fuente de runas
@@ -277,9 +293,12 @@ $DialogueView.text_processor = func(line: String) -> String:
 	return line.replace("[runa]", "[font=res://fonts/runas.ttf]").replace("[/runa]", "[/font]")
 ```
 
-Las fuentes que ponen sus glifos en el Área de Uso Privado de Unicode (U+E000 en
-adelante) funcionan con las etiquetas. Deja `[wait]`, `[speed]` y `[emit]` fuera
-de tus bloques si tu procesador reescribe el texto dentro de ellos.
+- Deja `[wait]`, `[speed]` y `[emit]` fuera de tus bloques si tu procesador
+  reescribe el texto dentro de ellos.
+- Si los glifos se ven pequeños junto a tu fuente principal, es la fuente la que
+  los dibuja pequeños: escálalos en la propia fuente, o envuelve el bloque en
+  `[font_size=30]...[/font_size]` desde el procesador.
+- `DialogueView3D` también tiene `text_processor`.
 
 ## Uso: historial y volver atrás
 
