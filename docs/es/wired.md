@@ -367,6 +367,31 @@ GWInputManager.i.active_device_changed.connect(func(player_id, device_id):
   vez, o su primer mando.
 - **El dispositivo activo** cambia solo con pulsaciones: soltar, un poco de
   movimiento del stick o mover el ratón nunca lo cambian.
+- **El modelo** (`GWDevice.PadModel`: `XBOX_360`, `XBOX_ONE`, `XBOX_SERIES`,
+  `DUALSHOCK_3`, `DUALSHOCK_4`, `DUALSENSE`, `SWITCH_PRO`, `JOY_CON`,
+  `GAMECUBE`, o `UNKNOWN`) sale del product id USB o del nombre:
+  `get_pad_model(player_id)`. Los mandos de terceros se reportan como el modelo
+  que emulan (un 8BitDo en modo X es un mando Xbox, en modo Switch un Pro
+  Controller). `GWDevice.vendor_id` / `product_id` guardan los ids crudos.
+
+### Avisos por jugador
+
+Pide una acción y un jugador y obtienes lo que ese jugador presionaría **en
+este momento**: la tecla si está en el teclado, el botón del mando (con el
+nombre y el dibujo de su mando) si está en un mando. Un jugador: omite el id.
+Dos o más: pasa el id de cada uno.
+
+```gdscript
+prompt_icon.texture = GWInputManager.i.get_action_glyph("jump")       # jugador 0
+p2_icon.texture = GWInputManager.i.get_action_glyph("jump", 1)         # jugador 1
+prompt_text.text = GWInputManager.i.get_action_label("interact", 0)    # "E" o "Pad Cross"
+GWInputManager.i.get_action_glyph("move_x", 0, true)                   # el lado negativo de un eje
+GWInputManager.i.get_active_device(0)                                  # el GWDevice en uso
+```
+
+Actualízalos con `active_device_changed`. `get_action_binding()` devuelve el
+binding en sí, y `get_action_glyph()` acepta tu propio `GWGlyphSet` como último
+argumento.
 
 ### Nombres por familia
 

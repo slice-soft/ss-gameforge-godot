@@ -359,6 +359,31 @@ GWInputManager.i.active_device_changed.connect(func(player_id, device_id):
   their first owned pad.
 - **Active device** changes on presses only: releases, small stick drift and
   mouse motion never flip it.
+- **Model** (`GWDevice.PadModel`: `XBOX_360`, `XBOX_ONE`, `XBOX_SERIES`,
+  `DUALSHOCK_3`, `DUALSHOCK_4`, `DUALSENSE`, `SWITCH_PRO`, `JOY_CON`,
+  `GAMECUBE`, or `UNKNOWN`) from the USB product id or the name:
+  `get_pad_model(player_id)`. Third-party pads report the model they emulate
+  (an 8BitDo in X mode is an Xbox pad, in Switch mode a Pro Controller).
+  `GWDevice.vendor_id` / `product_id` hold the raw ids.
+
+### Prompts per player
+
+Ask for an action and a player and get what that player would press **right
+now**: the key while they are on the keyboard, the pad button (named and drawn
+for their pad) while they are on a gamepad. One player: leave the id out. Two or
+more: pass each player's id.
+
+```gdscript
+prompt_icon.texture = GWInputManager.i.get_action_glyph("jump")       # player 0
+p2_icon.texture = GWInputManager.i.get_action_glyph("jump", 1)         # player 1
+prompt_text.text = GWInputManager.i.get_action_label("interact", 0)    # "E" or "Pad Cross"
+GWInputManager.i.get_action_glyph("move_x", 0, true)                   # an axis's negative side
+GWInputManager.i.get_active_device(0)                                  # the GWDevice in use
+```
+
+Refresh them on `active_device_changed`. `get_action_binding()` returns the
+binding itself, and `get_action_glyph()` takes your own `GWGlyphSet` as its last
+argument.
 
 ### Labels per family
 
