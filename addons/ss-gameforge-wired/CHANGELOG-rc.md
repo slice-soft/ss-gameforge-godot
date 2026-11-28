@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0-rc.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0-rc.1...ss-gameforge-wired-v2.1.0-rc.2) (2026-11-28)
+
+
+### Features
+
+* **wired:** action maps per context ([#82](https://github.com/slice-soft/ss-gameforge-godot/issues/82)) ([#114](https://github.com/slice-soft/ss-gameforge-godot/issues/114)) ([cf516bf](https://github.com/slice-soft/ss-gameforge-godot/commit/cf516bf3f39cc8a4c07df9591582b5b06349918e))
+
 ## [2.1.0-rc.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0...ss-gameforge-wired-v2.1.0-rc.1) (2026-11-28)
 
 
