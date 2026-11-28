@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0-rc.4](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0-rc.3...ss-gameforge-wired-v2.0.0-rc.4) (2026-11-28)
+
+
+### Features
+
+* **wired:** ready-made rebind menu ([#84](https://github.com/slice-soft/ss-gameforge-godot/issues/84)) ([472be5d](https://github.com/slice-soft/ss-gameforge-godot/commit/472be5dac1c7cf0b56e6755b7e3744a4755bbacd))
+
+
+### Bug Fixes
+
+* **wired:** rebind menu conflict policies, swap by default, same-action clashes ([#100](https://github.com/slice-soft/ss-gameforge-godot/issues/100)) ([#101](https://github.com/slice-soft/ss-gameforge-godot/issues/101)) ([a045e2b](https://github.com/slice-soft/ss-gameforge-godot/commit/a045e2b85814c4a5bab90d9b85af517295b786d9))
+
 ## [2.0.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0-rc.2...ss-gameforge-wired-v2.0.0-rc.3) (2026-11-27)
 
 
