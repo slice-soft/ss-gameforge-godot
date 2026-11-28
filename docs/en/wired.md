@@ -259,14 +259,29 @@ slot of an action (bindings fill in order) and hides actions with
 | `player_id` | `0` | Whose bindings are shown. Changing it rebuilds the list. |
 | `slots` | `2` | Slot columns. An action with a lower `max_bindings` shows fewer. |
 | `categories` | all | Only these categories, in this order. |
-| `conflict_policy` | `WARN` | `WARN` keeps both and shows a warning; `SWAP` gives the other actions the binding the slot had before. |
+| `conflict_policy` | `SWAP` | What happens when the new input is already bound (see below). |
 | `listen_timeout` | `5.0` | Seconds before a capture gives up (`0` = never). |
 | `auto_save` / `save_path` | `true` / default file | Save every change with `save_all_profiles()`. |
 | `focus_on_show` | `true` | Focus the first slot when shown, for gamepad navigation. |
 | Texts group | English | Title, prompts and buttons; each goes through `tr()`. |
 
-Signals: `closed`, `binding_changed(action_name, slot, negative)` and
-`conflict_detected(action_name, conflicting_actions)`.
+A clash is the new input already sitting in another slot of the same player:
+another action, or another slot or the other side of the same action.
+`conflict_policy` decides what happens. With Q on "Jump" and the player putting
+Q on "Dash":
+
+| Policy | Result |
+|---|---|
+| `SWAP` (default) | Dash gets Q, and Jump gets Dash's old key. Any extra clash is cleared. |
+| `REJECT` | Refused: Dash keeps what it had and the menu says Q is already used. |
+| `ALLOW` | Both keep Q, with a warning. For inputs shared across contexts. |
+
+With `SWAP` and `REJECT` one input never ends up doing two things, and no
+action is left without a binding. Each policy shows its own status line
+(`swapped_text`, `rejected_text`, `conflict_text`).
+
+Signals: `closed`, `binding_changed(action_name, slot, negative)` (not emitted
+when `REJECT` refuses) and `conflict_detected(action_name, conflicting_actions)`.
 
 The menu ships with a small default `Theme`. Replace the root's `theme` with
 your own to restyle it. Besides the stock types it uses the type variations
