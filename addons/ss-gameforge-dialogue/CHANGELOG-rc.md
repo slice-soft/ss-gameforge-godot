@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0-rc.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-dialogue-v1.3.0...ss-gameforge-dialogue-v1.4.0-rc.1) (2026-11-28)
+
+
+### Features
+
+* **dialogue:** custom box scene ([#108](https://github.com/slice-soft/ss-gameforge-godot/issues/108)) ([#113](https://github.com/slice-soft/ss-gameforge-godot/issues/113)) ([49ffafd](https://github.com/slice-soft/ss-gameforge-godot/commit/49ffafdf66dfc77b885470788ad1e7704f325dfc))
+* **dialogue:** inline pauses, speed changes and events ([#107](https://github.com/slice-soft/ss-gameforge-godot/issues/107)) ([#109](https://github.com/slice-soft/ss-gameforge-godot/issues/109)) ([ea97885](https://github.com/slice-soft/ss-gameforge-godot/commit/ea97885809787c3d22b56079608922516e1598bd))
+
+
+### Bug Fixes
+
+* **dialogue:** screen box keeps its size after stop and play ([#110](https://github.com/slice-soft/ss-gameforge-godot/issues/110)) ([#111](https://github.com/slice-soft/ss-gameforge-godot/issues/111)) ([7c86fe8](https://github.com/slice-soft/ss-gameforge-godot/commit/7c86fe848ca21cfe740cae34f62b3fb00cc876a3))
+
 ## [1.3.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-dialogue-v1.3.0-rc.2...ss-gameforge-dialogue-v1.3.0-rc.3) (2026-11-28)
 
 
