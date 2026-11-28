@@ -235,20 +235,6 @@ func _shadow_text(c: Control, text: String, center: Vector2, size: int, color: C
 	_text(c, text, center, size, color)
 
 
-# GameCube-style bean around the big A button.
-func _bean(c: Control, center: Vector2, arc_center: Vector2, from_deg: float, to_deg: float, color: Color) -> void:
-	var a0 := deg_to_rad(from_deg)
-	var a1 := deg_to_rad(to_deg)
-	var rad := center.distance_to(arc_center)
-	c.draw_arc(arc_center, rad, a0, a1, 32, Color("0b0c10"), 36, true)
-	for a in [a0, a1]:
-		c.draw_circle(arc_center + Vector2(cos(a), sin(a)) * rad, 18, Color("0b0c10"), true, -1.0, true)
-	c.draw_arc(arc_center, rad, a0, a1, 32, color, 28, true)
-	for a in [a0, a1]:
-		c.draw_circle(arc_center + Vector2(cos(a), sin(a)) * rad, 14, color, true, -1.0, true)
-	c.draw_arc(arc_center, rad + 6, a0 + 0.15, a1 - 0.15, 24, Color(1, 1, 1, 0.25), 5, true)
-
-
 func _face(c: Control, s: Dictionary) -> void:
 	var center := Vector2(H, H) / 2.0
 	var family: int = s["family"]
@@ -274,20 +260,9 @@ func _face(c: Control, s: Dictionary) -> void:
 					"triangle":
 						var pts := PackedVector2Array([cc + Vector2(0, -21), cc + Vector2(21, 15), cc + Vector2(-21, 15), cc + Vector2(0, -21)])
 						c.draw_polyline(pts, draw_col, 8, true)
-		3: # Nintendo, GameCube style
-			match s["name"]:
-				"a": # big green A
-					_glossy(c, center, 42, Color("2fb34a"))
-					_shadow_text(c, "A", center, 52, C_TEXT)
-				"b": # smaller red B
-					_glossy(c, center, 32, Color("d8333a"))
-					_shadow_text(c, "B", center, 40, C_TEXT)
-				"x": # bean over the top
-					_bean(c, center + Vector2(0, -8), center + Vector2(0, 26), -150, -30, Color("c9ccd3"))
-					_shadow_text(c, "X", center + Vector2(0, -8), 30, Color("2b2f3a"))
-				_: # "y": bean on the left
-					_bean(c, center + Vector2(-8, 0), center + Vector2(26, 0), 120, 240, Color("c9ccd3"))
-					_shadow_text(c, "Y", center + Vector2(-8, 0), 30, Color("2b2f3a"))
+		3: # Nintendo (Pro Controller): glossy black button, white letter
+			_glossy(c, center, 40, Color("1d1f25"))
+			_shadow_text(c, s["label"], center, 50, C_TEXT)
 		_: # Generic: glossy dark button, the pressed position lit
 			_glossy(c, center, 40, C_BASE)
 			var offsets := {"top": Vector2(0, -20), "bottom": Vector2(0, 20), "left": Vector2(-20, 0), "right": Vector2(20, 0)}
@@ -297,14 +272,13 @@ func _face(c: Control, s: Dictionary) -> void:
 
 
 func _shoulder(c: Control, s: Dictionary) -> void:
-	var gc: bool = s["family"] == 3
-	_rounded(c, Rect2(6, 24, H - 12, 48), 14, Color("a7abb5") if gc else C_BASE, C_EDGE, 3)
-	_text(c, s["label"], Vector2(H / 2.0, 48), 32, Color("2b2f3a") if gc else C_TEXT)
+	_rounded(c, Rect2(6, 24, H - 12, 48), 14, C_BASE, C_EDGE, 3)
+	_text(c, s["label"], Vector2(H / 2.0, 48), 32)
 
 
 func _trigger(c: Control, s: Dictionary) -> void:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("6a4bc7") if s["family"] == 3 else C_BASE
+	sb.bg_color = C_BASE
 	sb.border_color = C_EDGE
 	sb.set_border_width_all(3)
 	sb.corner_radius_top_left = 30
