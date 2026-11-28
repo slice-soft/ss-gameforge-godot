@@ -30,8 +30,9 @@ template or the other players.
 ## Key API
 
 - `GWInputManager.i` returns the active instance; `GWInputManager.ensure(root)` creates it.
-- `define_action(name, display_name, bindings, category, max_bindings)` registers a template.
-- `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name)` registers an axis template.
+- `define_action(name, display_name, bindings, category, max_bindings, maps)` registers a template.
+- `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registers an axis template.
+- `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` switch input contexts (Gameplay, UI, Vehicle).
 - `create_player(player_id, player_name)` clones the templates into a new player.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -120,6 +121,52 @@ var direction := GWInputManager.i.get_vector(
 	"move_left", "move_right", "move_up", "move_down"
 )
 ```
+
+## Usage: action maps (contexts)
+
+An action map is a context in which a group of actions makes sense:
+`Gameplay`, `UI`, `Vehicle`, `Dialogue`. Put actions in maps, then turn maps
+on and off per player as the game changes context. A pause menu, for example,
+turns `Gameplay` off so the character does not jump while the player picks
+options with the same buttons.
+
+```gdscript
+var w := GWInputManager.i
+w.define_action("jump", "Jump", [GWBinding.from_key(KEY_SPACE)], "Move", 2, ["Gameplay"])
+w.define_action("accept", "Accept", [GWBinding.from_key(KEY_SPACE)], "Menu", 2, ["UI"])
+w.define_action("pause", "Pause", [GWBinding.from_key(KEY_ESCAPE)], "System", 2, ["Gameplay", "UI"])
+w.define_action("screenshot", "Screenshot", [GWBinding.from_key(KEY_F12)])  # no map: always on
+
+func open_menu() -> void:
+	GWInputManager.i.enable_only_maps(["UI"])
+
+func close_menu() -> void:
+	GWInputManager.i.enable_only_maps(["Gameplay"])
+```
+
+- An action can be in several maps and is read while **any** of them is on.
+  An action with no map is always read.
+- Every map starts on. `set_map_enabled(map, enabled, player_id)` turns one
+  map on or off; `enable_only_maps(maps, player_id)` turns on exactly those.
+  Both default to player 0; pass `GWInputManager.ALL_PLAYERS` for everyone,
+  or call them on a `GWPlayer` directly.
+- An action whose maps are all off reads as released: `is_action_pressed()` is
+  false, strength and axis are 0, and it fires no `just_pressed` /
+  `just_released`.
+- Switching maps never fires edges by itself. If Space closes the menu and
+  turns `Gameplay` on while it is still held, `jump` does not fire; it fires
+  on the next press.
+- Conflicts only count between actions that can be on at the same time. Space
+  on `jump` (Gameplay) and `accept` (UI) is fine; Escape on `back` (UI) and
+  `pause` (Gameplay + UI) is a conflict. `rebind_conflict` and the rebind menu's
+  conflict policy follow this rule.
+- Rebinding works whatever maps are on, and saved profiles keep every
+  action's bindings. Which maps are on is game state, so it is not saved.
+- `is_map_enabled(map, player_id)`, `is_action_enabled(action, player_id)`,
+  `get_map_names()` and the `map_toggled(player_id, map, enabled)` signal
+  tell you where things stand.
+- In a `GWConfig`, each action has a `maps` list (the editor panel's **Maps**
+  field, comma separated).
 
 ## Usage: local co-op
 
@@ -259,6 +306,7 @@ slot of an action (bindings fill in order) and hides actions with
 | `player_id` | `0` | Whose bindings are shown. Changing it rebuilds the list. |
 | `slots` | `2` | Slot columns. An action with a lower `max_bindings` shows fewer. |
 | `categories` | all | Only these categories, in this order. |
+| `maps` | all | Only actions in these action maps (actions with no map always show). |
 | `conflict_policy` | `SWAP` | What happens when the new input is already bound (see below). |
 | `listen_timeout` | `5.0` | Seconds before a capture gives up (`0` = never). |
 | `auto_save` / `save_path` | `true` / default file | Save every change with `save_all_profiles()`. |

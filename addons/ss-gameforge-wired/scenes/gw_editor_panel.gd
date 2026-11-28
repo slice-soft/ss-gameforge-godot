@@ -25,6 +25,7 @@ var _current_action: GWActionConfig = null
 @onready var prop_desc_name: LineEdit = $MainSplit/RightPanel/PropGrid/PropDescName
 @onready var prop_description: LineEdit = $MainSplit/RightPanel/PropGrid/PropDescription
 @onready var prop_category: LineEdit = $MainSplit/RightPanel/PropGrid/PropCategory
+@onready var prop_maps: LineEdit = $MainSplit/RightPanel/PropGrid/PropMaps
 @onready var prop_type: OptionButton = $MainSplit/RightPanel/PropGrid/PropType
 @onready var prop_allow_rebind: CheckBox = $MainSplit/RightPanel/PropGrid/PropAllowRebind
 
@@ -65,6 +66,7 @@ func _ready() -> void:
 	prop_desc_name.text_changed.connect(_on_prop_desc_name_changed)
 	prop_description.text_changed.connect(_on_prop_description_changed)
 	prop_category.text_changed.connect(_on_prop_category_changed)
+	prop_maps.text_changed.connect(_on_prop_maps_changed)
 	prop_type.item_selected.connect(_on_type_changed)
 	prop_positive_name.text_changed.connect(_on_prop_positive_name_changed)
 	prop_negative_name.text_changed.connect(_on_prop_negative_name_changed)
@@ -176,6 +178,16 @@ func _on_prop_category_changed(new_text: String) -> void:
 		return
 	_current_action.set("category", new_text)
 
+func _on_prop_maps_changed(new_text: String) -> void:
+	if _current_action == null:
+		return
+	var maps := PackedStringArray()
+	for part in new_text.split(",", false):
+		var m := part.strip_edges()
+		if m != "" and not maps.has(m):
+			maps.append(m)
+	_current_action.set("maps", maps)
+
 func _on_type_changed(index: int) -> void:
 	if _current_action == null:
 		return
@@ -219,6 +231,7 @@ func _populate_properties(action: GWActionConfig) -> void:
 	prop_desc_name.text = action.display_name
 	prop_description.text = action.description
 	prop_category.text = action.category
+	prop_maps.text = ", ".join(action.maps)
 	var type_index := prop_type.get_item_index(action.action_type)
 	if type_index == -1:
 		type_index = 0

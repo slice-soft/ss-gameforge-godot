@@ -23,9 +23,13 @@ signal rebind_conflict(player_id: int, action_name: String, conflicting_actions:
 signal unassigned_device_pressed(device_id: int)
 ## A player switched device (e.g. from keyboard to a pad). -1 = keyboard/mouse.
 signal active_device_changed(player_id: int, device_id: int)
+## An action map was enabled or disabled for a player.
+signal map_toggled(player_id: int, map_name: String, enabled: bool)
 
 # --- Constants ---
 const DEFAULT_SAVE_PATH := "user://gw_bindings.json"
+## Pass as player_id to the map functions to act on every player.
+const ALL_PLAYERS := -1
 
 # --- Internal state ---
 ## Action templates (the blueprints copied to each new player).
@@ -82,7 +86,8 @@ func load_config(config: GWConfig) -> void:
 				action_cfg.category,
 				action_cfg.max_bindings,
 				action_cfg.positive_name,
-				action_cfg.negative_name
+				action_cfg.negative_name,
+				action_cfg.maps
 			)
 		else:
 			a = define_action(
@@ -90,7 +95,8 @@ func load_config(config: GWConfig) -> void:
 				action_cfg.display_name,
 				action_cfg.default_bindings,
 				action_cfg.category,
-				action_cfg.max_bindings
+				action_cfg.max_bindings,
+				action_cfg.maps
 			)
 		a.allow_rebind = action_cfg.allow_rebind
 		a.description = action_cfg.description
@@ -114,18 +120,21 @@ func load_config(config: GWConfig) -> void:
 # --- Action template API ---
 
 ## Registers a new action template. Must be called before create_player().
+## maps lists the action maps (contexts) it belongs to; empty = always read.
 func define_action(
 	action_name: String,
 	display_name: String = "",
 	default_bindings: Array = [],
 	category: String = "General",
-	max_bindings: int = 2
+	max_bindings: int = 2,
+	maps: PackedStringArray = []
 ) -> GWAction:
 	var action := GWAction.new()
 	action.action_name = action_name
 	action.display_name = display_name if not display_name.is_empty() else action_name
 	action.category = category
 	action.max_bindings = max_bindings
+	action.maps = maps.duplicate()
 	for b in default_bindings:
 		action.add_binding((b as GWBinding).duplicate() as GWBinding)
 	_action_templates[action_name] = action
@@ -143,9 +152,10 @@ func define_axis(
 	category: String = "General",
 	max_bindings: int = 2,
 	positive_name: String = "",
-	negative_name: String = ""
+	negative_name: String = "",
+	maps: PackedStringArray = []
 ) -> GWAction:
-	var action := define_action(action_name, display_name, positive_bindings, category, max_bindings)
+	var action := define_action(action_name, display_name, positive_bindings, category, max_bindings, maps)
 	action.action_type = GWAction.ActionType.AXIS
 	action.positive_name = positive_name
 	action.negative_name = negative_name
@@ -167,6 +177,18 @@ func get_action_template(action_name: String) -> GWAction:
 ## Returns all registered action names.
 func get_action_names() -> Array:
 	return _action_templates.keys()
+
+
+## Every action map used by the registered actions, sorted.
+func get_map_names() -> Array[String]:
+	var found: Dictionary = {}
+	for action_name in _action_templates:
+		for m in (_action_templates[action_name] as GWAction).maps:
+			found[m] = true
+	var names: Array[String] = []
+	names.assign(found.keys())
+	names.sort()
+	return names
 
 
 ## Returns action names grouped by category: { "Movement": ["move_left", ...], ... }
@@ -197,6 +219,7 @@ func create_player(player_id: int, player_name: String = "") -> GWPlayer:
 	player.device_assigned.connect(_on_player_device_assigned.bind(player_id))
 	player.device_unassigned.connect(_on_player_device_unassigned.bind(player_id))
 	player.active_device_changed.connect(func(device_id): active_device_changed.emit(player_id, device_id))
+	player.map_toggled.connect(func(map_name, enabled): map_toggled.emit(player_id, map_name, enabled))
 	players[player_id] = player
 	player_created.emit(player_id)
 	return player
@@ -279,6 +302,44 @@ func get_vector(neg_x: String, pos_x: String, neg_y: String, pos_y: String, play
 	if player == null:
 		return Vector2.ZERO
 	return player.get_vector(neg_x, pos_x, neg_y, pos_y)
+
+
+# --- Action maps ---
+
+## Enables or disables an action map for a player, or for every player with
+## ALL_PLAYERS. See GWPlayer.set_map_enabled().
+func set_map_enabled(map_name: String, enabled: bool, player_id: int = 0) -> void:
+	for player in _players_for(player_id):
+		player.set_map_enabled(map_name, enabled)
+
+
+## True unless the map is disabled for the player.
+func is_map_enabled(map_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_map_enabled(map_name)
+
+
+## Enables only the given maps for a player (or ALL_PLAYERS) and disables the
+## rest: enable_only_maps(["UI"]) when a menu opens, (["Gameplay"]) when it closes.
+func enable_only_maps(map_names: Array, player_id: int = 0) -> void:
+	for player in _players_for(player_id):
+		player.enable_only_maps(map_names)
+
+
+## True if the action is read right now for the player (its map is on).
+func is_action_enabled(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_enabled(action_name)
+
+
+func _players_for(player_id: int) -> Array[GWPlayer]:
+	var list: Array[GWPlayer] = []
+	if player_id == ALL_PLAYERS:
+		for pid in players:
+			list.append(players[pid])
+	elif players.has(player_id):
+		list.append(players[player_id])
+	return list
 
 
 # --- Rebinding API ---
