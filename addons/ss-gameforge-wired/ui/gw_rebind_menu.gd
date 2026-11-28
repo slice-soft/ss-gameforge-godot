@@ -21,8 +21,10 @@ signal conflict_detected(action_name: String, conflicting_actions: Array[String]
 ## What to do when the captured input is already bound to other actions.
 ## Covers other actions and the other slots or side of the same action.
 enum ConflictPolicy {
-	WARN, ## Keep both and show a warning.
-	SWAP, ## Give the other slots the binding this slot had before (or clear them), so one input does one thing.
+	SWAP,    ## The clashing slot takes the binding this slot had before; extra clashes are cleared.
+	REPLACE, ## The clashing slots are cleared; this slot keeps the new input.
+	REJECT,  ## The new input is refused; this slot keeps what it had.
+	ALLOW,   ## Both keep the input (show a warning). For inputs shared across contexts.
 }
 
 ## Player whose bindings are shown.
@@ -56,10 +58,14 @@ enum ConflictPolicy {
 @export var title_text: String = "Controls"
 @export var listening_text: String = "Press a key or button… (Esc to cancel)"
 @export var empty_slot_text: String = "—"
-## %s = the other actions' names.
+## ALLOW. %s = the clashing rows.
 @export var conflict_text: String = "Also used by: %s"
-## %s = the other actions' names.
+## SWAP. %s = the clashing rows.
 @export var swapped_text: String = "Swapped with: %s"
+## REPLACE. %s = the clashing rows.
+@export var replaced_text: String = "Removed from: %s"
+## REJECT. %s = the clashing rows.
+@export var rejected_text: String = "Already used by: %s"
 @export var reset_text: String = "Reset to defaults"
 @export var back_text: String = "Back"
 
@@ -282,10 +288,18 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 	_captured = list[info["slot"]] if info["slot"] < list.size() else null
 	_end_listen()
 	var clashes := _clashes(info)
-	if not clashes.is_empty() and conflict_policy == ConflictPolicy.SWAP:
-		_swap(clashes)
+	var rejected := not clashes.is_empty() and conflict_policy == ConflictPolicy.REJECT
+	if not clashes.is_empty():
+		match conflict_policy:
+			ConflictPolicy.SWAP:
+				_swap(clashes)
+			ConflictPolicy.REPLACE:
+				_clear(clashes)
+			ConflictPolicy.REJECT:
+				_restore_slot(info)
 	_save()
-	binding_changed.emit(action_name, info["slot"], info["negative"])
+	if not rejected:
+		binding_changed.emit(action_name, info["slot"], info["negative"])
 	refresh()
 	_focus_slot(info)
 	if not clashes.is_empty():
@@ -298,7 +312,12 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 			if not actions.has(c["action"]):
 				actions.append(c["action"])
 		conflict_detected.emit(action_name, actions)
-		var text := swapped_text if conflict_policy == ConflictPolicy.SWAP else conflict_text
+		var text: String = {
+			ConflictPolicy.SWAP: swapped_text,
+			ConflictPolicy.REPLACE: replaced_text,
+			ConflictPolicy.REJECT: rejected_text,
+			ConflictPolicy.ALLOW: conflict_text,
+		}[conflict_policy]
 		_set_status(tr(text) % ", ".join(names))
 
 
@@ -357,6 +376,27 @@ func _swap(clashes: Array[Dictionary]) -> void:
 			player.set_binding(c["action"], c["slot"], _previous.duplicate(), c["negative"])
 		else:
 			player.remove_binding(c["action"], c["slot"], c["negative"])
+
+
+# Removes every clashing slot, last first so earlier indices stay valid.
+func _clear(clashes: Array[Dictionary]) -> void:
+	var player := _player()
+	if player == null:
+		return
+	for k in range(clashes.size() - 1, -1, -1):
+		var c: Dictionary = clashes[k]
+		player.remove_binding(c["action"], c["slot"], c["negative"])
+
+
+# Puts back what the captured slot had before (or empties it).
+func _restore_slot(info: Dictionary) -> void:
+	var player := _player()
+	if player == null:
+		return
+	if _previous != null:
+		player.set_binding(info["action"], info["slot"], _previous.duplicate(), info["negative"])
+	else:
+		player.remove_binding(info["action"], info["slot"], info["negative"])
 
 
 func _focus_slot(info: Dictionary) -> void:

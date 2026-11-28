@@ -267,14 +267,29 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | `player_id` | `0` | De quién son los bindings que se muestran. Cambiarlo reconstruye la lista. |
 | `slots` | `2` | Columnas de ranuras. Una acción con `max_bindings` menor muestra menos. |
 | `categories` | todas | Solo estas categorías, en este orden. |
-| `conflict_policy` | `SWAP` | `SWAP` le da a la ranura en conflicto el binding que tenía esta ranura (y vacía cualquier otro conflicto), así una entrada siempre hace una sola cosa. `WARN` deja ambos y muestra un aviso. Los dos cubren otras acciones y las otras ranuras o el otro lado de la misma acción. |
+| `conflict_policy` | `SWAP` | Qué pasa cuando la nueva entrada ya está asignada (ver abajo). |
 | `listen_timeout` | `5.0` | Segundos antes de abandonar una captura (`0` = nunca). |
 | `auto_save` / `save_path` | `true` / archivo por defecto | Guarda cada cambio con `save_all_profiles()`. |
 | `focus_on_show` | `true` | Enfoca la primera ranura al mostrarse, para navegar con mando. |
 | Grupo de textos | inglés | Título, avisos y botones; cada uno pasa por `tr()`. |
 
-Señales: `closed`, `binding_changed(action_name, slot, negative)` y
-`conflict_detected(action_name, conflicting_actions)`.
+Un conflicto es que la nueva entrada ya esté en otra ranura del mismo jugador:
+otra acción, u otra ranura o el otro lado de la misma acción. `conflict_policy`
+decide qué pasa. Con Q en "Jump" y el jugador poniendo Q en "Dash":
+
+| Política | Resultado |
+|---|---|
+| `SWAP` (por defecto) | Dash queda con Q y Jump recibe la tecla vieja de Dash. Cualquier otro conflicto se vacía. |
+| `REPLACE` | Dash queda con Q y la ranura de Jump queda vacía. |
+| `REJECT` | Se rechaza: Dash conserva lo que tenía y el menú avisa que Q ya está en uso. |
+| `ALLOW` | Ambos se quedan con Q, con un aviso. Para entradas compartidas entre contextos. |
+
+Con `SWAP`, `REPLACE` y `REJECT` una entrada nunca termina haciendo dos cosas.
+Cada política muestra su propia línea de estado (`swapped_text`,
+`replaced_text`, `rejected_text`, `conflict_text`).
+
+Señales: `closed`, `binding_changed(action_name, slot, negative)` (no se emite
+cuando `REJECT` rechaza) y `conflict_detected(action_name, conflicting_actions)`.
 
 El menú trae un `Theme` sencillo por defecto. Reemplaza el `theme` de la raíz
 por el tuyo para cambiar su estilo. Además de los tipos estándar usa las
