@@ -397,6 +397,7 @@ the view looks for these nodes by name:
 | `DialogueText` | `RichTextLabel` | Required. Turn on `fit_content`. |
 | `SpeakerName` | `Label` | Optional. Hidden when the line has no speaker. |
 | `Portrait` | `TextureRect` | Optional. Hidden when the speaker has no portrait. |
+| `PortraitFrame` | any `Control` | Optional. Shown and hidden with the portrait, for a frame around it. |
 
 ```
 MyDialogueBox (VBoxContainer)
@@ -405,7 +406,8 @@ MyDialogueBox (VBoxContainer)
 └── Body (PanelContainer)
     └── Row (HBoxContainer)
         ├── DialogueText (RichTextLabel)
-        └── Portrait (TextureRect)
+        └── PortraitFrame (PanelContainer)
+            └── Portrait (TextureRect)
 ```
 
 - The view keeps doing everything else: typing, voice, inline tags, input,

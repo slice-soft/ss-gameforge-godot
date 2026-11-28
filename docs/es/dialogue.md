@@ -405,6 +405,7 @@ cualquier lugar y a cualquier profundidad, la vista busca estos nodos por nombre
 | `DialogueText` | `RichTextLabel` | Obligatorio. Activa `fit_content`. |
 | `SpeakerName` | `Label` | Opcional. Se oculta cuando la línea no tiene personaje. |
 | `Portrait` | `TextureRect` | Opcional. Se oculta cuando el personaje no tiene retrato. |
+| `PortraitFrame` | cualquier `Control` | Opcional. Se muestra y oculta con el retrato, para un marco alrededor. |
 
 ```
 MiCajaDialogo (VBoxContainer)
@@ -413,7 +414,8 @@ MiCajaDialogo (VBoxContainer)
 └── Body (PanelContainer)
     └── Row (HBoxContainer)
         ├── DialogueText (RichTextLabel)
-        └── Portrait (TextureRect)
+        └── PortraitFrame (PanelContainer)
+            └── Portrait (TextureRect)
 ```
 
 - La vista sigue haciendo todo lo demás: tipeo, voz, etiquetas, entrada,

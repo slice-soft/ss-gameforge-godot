@@ -63,7 +63,8 @@ var text_processor: Callable
 ## Optional: your own scene for the box, used instead of the built-in one. Its
 ## root is the box (a Container, so it sizes to its content) and it must have a
 ## RichTextLabel named DialogueText; a Label named SpeakerName and a TextureRect
-## named Portrait are optional. The scene keeps its own look: dialogue_theme
+## named Portrait are optional, and so is a node named PortraitFrame, shown only
+## when there is a portrait. The scene keeps its own look: dialogue_theme
 ## then only places the box (position_margin, bubble_max_width). Set it before
 ## the view enters the tree.
 @export var box_scene: PackedScene
@@ -92,6 +93,8 @@ var _content: HBoxContainer
 var _portrait: TextureRect
 var _name_label: Label
 var _label: RichTextLabel
+# Optional node of a custom box shown and hidden with the portrait.
+var _portrait_frame: CanvasItem
 var _custom_box := false
 # Name colour a custom box's scene sets itself (null = none), restored when a
 # speaker without name_color follows one with it.
@@ -311,6 +314,7 @@ func _build_box() -> void:
 			if _name_label != null and _name_label.has_theme_color_override("font_color"):
 				_scene_name_color = _name_label.get_theme_color("font_color")
 			_portrait = custom.find_child("Portrait", true, false) as TextureRect
+			_portrait_frame = custom.find_child("PortraitFrame", true, false) as CanvasItem
 			return
 	_margin = $DialogueBox/Margin
 	_content = $DialogueBox/Margin/Content
@@ -626,6 +630,8 @@ func _apply_speaker() -> void:
 	if _portrait != null:
 		_portrait.texture = _speaker.portrait if _speaker != null else null
 		_portrait.visible = _portrait.texture != null
+	if _portrait_frame != null:
+		_portrait_frame.visible = _speaker != null and _speaker.portrait != null
 
 
 # The current speaker's name as displayed (translated), or "".
