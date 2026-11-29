@@ -512,8 +512,12 @@ func _binding_row(b: GWBinding, negative: bool, index: int) -> Control:
 	kind.add_theme_color_override("font_color", _MUTED_COLOR)
 	row.add_child(kind)
 	if b.type == GWBinding.BindingType.JOY_AXIS:
+		var dz_label := Label.new()
+		dz_label.text = "Deadzone"
+		dz_label.add_theme_color_override("font_color", _MUTED_COLOR)
+		row.add_child(dz_label)
 		var dz := _spin(0.0, 0.95, 0.05, "")
-		dz.prefix = "Deadzone"
+		dz.custom_minimum_size.x = 80
 		dz.value = b.deadzone
 		dz.tooltip_text = "Axis values below this read as 0."
 		dz.value_changed.connect(func(v): b.deadzone = v)
@@ -531,7 +535,19 @@ func _binding_row(b: GWBinding, negative: bool, index: int) -> Control:
 	return row
 
 
+const _FACE_POSITION := {
+	JOY_BUTTON_A: "bottom", JOY_BUTTON_B: "right", JOY_BUTTON_X: "left", JOY_BUTTON_Y: "top",
+}
+
+
+# Pad inputs by their Xbox name (LS ↓, LT), face buttons with their position,
+# since that is what a binding reads: "Pad A (bottom)".
 func _pad_name(b: GWBinding) -> String:
+	if b.type == GWBinding.BindingType.JOY_BUTTON or b.type == GWBinding.BindingType.JOY_AXIS:
+		var n := b.get_display_name(GWDevice.PadFamily.XBOX)
+		if b.type == GWBinding.BindingType.JOY_BUTTON and _FACE_POSITION.has(b.joy_button):
+			n += " (%s)" % _FACE_POSITION[b.joy_button]
+		return n
 	return b.get_display_name()
 
 
@@ -605,11 +621,14 @@ func _add_binding(b: GWBinding, negative: bool, index: int) -> void:
 	if _current_action == null:
 		return
 	var list := _bindings_of(negative)
-	for i in list.size():
-		if i != index and list[i].same_input(b):
-			status_label.text = "%s is already bound to '%s'." % [b.get_display_name(), _current_action.action_name]
-			_refresh_bindings.call_deferred()
-			return
+	# Not twice on one action: an axis can't push both ways with one input.
+	for side in [false, true]:
+		var other := _bindings_of(side)
+		for i in other.size():
+			if (side != negative or i != index) and other[i].same_input(b):
+				status_label.text = "%s is already bound to '%s'." % [_pad_name(b), _current_action.action_name]
+				_refresh_bindings.call_deferred()
+				return
 	if index >= 0 and index < list.size():
 		if b.type == GWBinding.BindingType.JOY_AXIS and list[index].type == b.type:
 			b.deadzone = list[index].deadzone  # keep the tuned deadzone
@@ -620,7 +639,7 @@ func _add_binding(b: GWBinding, negative: bool, index: int) -> void:
 		return
 	else:
 		list.append(b)
-	status_label.text = "Bound %s to '%s'. Save Config to keep it." % [b.get_display_name(), _current_action.action_name]
+	status_label.text = "Bound %s to '%s'. Save Config to keep it." % [_pad_name(b), _current_action.action_name]
 	_refresh_bindings.call_deferred()
 
 
@@ -659,5 +678,5 @@ func _conflicts() -> Array[String]:
 					users.append(other.display_name if other.display_name != "" else other.action_name)
 					break
 		if not users.is_empty():
-			out.append("%s is also bound to %s." % [b.get_display_name(), ", ".join(users)])
+			out.append("%s is also bound to %s." % [_pad_name(b), ", ".join(users)])
 	return out

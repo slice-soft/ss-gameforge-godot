@@ -1,3 +1,4 @@
+@tool
 ## Atom of the input system. Represents a single physical input.
 ## Bindings do not know which action they belong to.
 extends Resource

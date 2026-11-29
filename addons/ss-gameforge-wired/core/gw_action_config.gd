@@ -1,3 +1,4 @@
+@tool
 ## Serializable definition of a single action.
 ## Used as the data source for the editor panel and GWConfig.
 ## Default bindings are editable in the Godot inspector on each resource instance.
