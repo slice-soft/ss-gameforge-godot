@@ -62,6 +62,30 @@ static func from_mouse_button(p_mouse_button: MouseButton) -> GWBinding:
 	return b
 
 
+## Binding for the input an event comes from, as rebinding captures it: a key
+## press (physical position), mouse button press, pad button press, or pad
+## axis pushed past half way. null for anything else (releases, echoes, small
+## stick moves). Pad bindings use device_id -1 (any pad).
+static func from_event(event: InputEvent) -> GWBinding:
+	if event is InputEventKey:
+		var ev := event as InputEventKey
+		if ev.is_pressed() and not ev.is_echo():
+			return from_key(ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode)
+	elif event is InputEventMouseButton:
+		var ev := event as InputEventMouseButton
+		if ev.is_pressed():
+			return from_mouse_button(ev.button_index)
+	elif event is InputEventJoypadButton:
+		var ev := event as InputEventJoypadButton
+		if ev.is_pressed():
+			return from_joy_button(ev.button_index)
+	elif event is InputEventJoypadMotion:
+		var ev := event as InputEventJoypadMotion
+		if absf(ev.axis_value) > 0.5:
+			return from_joy_axis(ev.axis, 1.0 if ev.axis_value > 0.0 else -1.0)
+	return null
+
+
 # --- Button labels ---
 
 ## When true, face buttons follow the letter printed on the pad instead of its
