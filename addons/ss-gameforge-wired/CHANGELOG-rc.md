@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0-rc.2...ss-gameforge-wired-v2.1.0-rc.3) (2026-11-29)
+
+
+### Features
+
+* **wired:** hold and double tap behaviors ([#116](https://github.com/slice-soft/ss-gameforge-godot/issues/116)) ([#117](https://github.com/slice-soft/ss-gameforge-godot/issues/117)) ([1a28cd2](https://github.com/slice-soft/ss-gameforge-godot/commit/1a28cd2b88e7c26d3127112e323abbf3fb4f569b))
+
 ## [2.1.0-rc.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0-rc.1...ss-gameforge-wired-v2.1.0-rc.2) (2026-11-28)
 
 
