@@ -30,6 +30,14 @@ enum ActionType { BUTTON, AXIS }
 @export var negative_name: String = ""
 ## If false, the action cannot be rebound at runtime.
 @export var allow_rebind: bool = true
+## Timing behaviors this action detects. None = no long press, tap or double
+## tap for it.
+@export_flags("Hold", "Tap", "Double tap") var behaviors: int = 0
+## Seconds the action must be held to count as a long press. A shorter press
+## is a tap.
+@export_range(0.05, 5.0, 0.05, "suffix:s") var hold_time: float = 0.5
+## Seconds after a tap's release in which a second tap makes a double tap.
+@export_range(0.05, 2.0, 0.05, "suffix:s") var double_tap_time: float = 0.3
 ## Default bindings cloned into each player on load_config().
 ## For AXIS actions these push toward +1.0.
 ## Configure these in the Godot inspector or via code after load_config().

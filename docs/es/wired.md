@@ -33,6 +33,8 @@ plantilla ni a los demás jugadores.
 - `define_action(name, display_name, bindings, category, max_bindings, maps)` registra una plantilla.
 - `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registra una plantilla de eje.
 - `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` cambian el contexto de entrada (Gameplay, UI, Vehicle).
+- `is_action_long_pressed()`, `is_action_tapped()`, `is_action_double_tapped()`, `get_action_hold_time()`, `is_action_held_for()` leen mantener y toques.
+- `use_button_labels = true` lee los botones del mando por letra impresa y no por posición (en mandos Nintendo se intercambian A/B y X/Y).
 - `create_player(player_id, player_name)` clona las plantillas en un jugador nuevo.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -123,6 +125,62 @@ var direction := GWInputManager.i.get_vector(
 	"move_left", "move_right", "move_up", "move_down"
 )
 ```
+
+## Uso: mantener, toque y doble toque
+
+Estos comportamientos son **opcionales por acción**: enciende los que una
+acción necesite con sus flags `behaviors`. Una acción sin ellos nunca dispara
+pulsación larga, toque ni doble toque, y no emite sus señales.
+
+| Flag | Activa |
+|---|---|
+| `GWAction.HOLD` | `is_action_long_pressed()`, `action_long_pressed` |
+| `GWAction.TAP` | `is_action_tapped()`, `action_tapped` |
+| `GWAction.DOUBLE_TAP` | `is_action_double_tapped()`, `action_double_tapped` |
+
+Dos ajustes los afinan: `hold_time` (0.5 s por defecto) y `double_tap_time`
+(0.3 s por defecto). `get_action_hold_time()` e `is_action_held_for()` funcionan
+en cualquier acción, con o sin flags.
+
+| Consulta | True |
+|---|---|
+| `is_action_long_pressed(action)` | En el cuadro en que la acción llega a `hold_time` mantenida. Una vez por pulsación. |
+| `is_action_tapped(action)` | En el cuadro en que se suelta antes de `hold_time`. |
+| `is_action_double_tapped(action)` | En el cuadro de un segundo toque que empieza dentro de `double_tap_time` tras soltar el primero. |
+| `get_action_hold_time(action)` | Segundos mantenida en la pulsación actual (0 si está suelta). |
+| `is_action_held_for(action, seconds)` | Mientras lleva al menos `seconds` mantenida. |
+
+```gdscript
+var fire := GWInputManager.i.define_action("fire", "Disparar", [GWBinding.from_key(KEY_L)])
+fire.behaviors = GWAction.HOLD | GWAction.TAP | GWAction.DOUBLE_TAP
+fire.hold_time = 0.6   # antes de create_player(), o en player.actions["fire"]
+
+func _process(_delta: float) -> void:
+	var w := GWInputManager.i
+	barra_carga.value = minf(w.get_action_hold_time("fire") / 0.6, 1.0)
+	if w.is_action_long_pressed("fire"):
+		disparo_cargado()
+	elif w.is_action_double_tapped("fire"):
+		esquivar()
+	elif w.is_action_tapped("fire"):
+		disparar()
+```
+
+- Se leen como `is_action_just_pressed()`: true en un solo cuadro, desde
+  `_process()` o `_physics_process()`. Todas reciben `player_id` (0 por defecto).
+- Señales para código por eventos: `action_long_pressed(player_id, action)`,
+  `action_tapped(player_id, action)`, `action_double_tapped(player_id, action)`.
+- Una pulsación larga no es toque: soltar después de `hold_time` no dispara
+  nada. Las dos pulsaciones de un doble toque también son toques, así que un
+  doble toque dispara toque, doble toque, toque. Si un toque simple no debe
+  ejecutarse cuando le sigue un doble toque, actúa sobre el toque cuando haya
+  pasado `double_tap_time` sin doble toque.
+- Tres toques rápidos hacen un doble toque; un cuarto hace el segundo.
+- Siguen los mapas de acciones: no se mide nada mientras los mapas de la acción
+  están apagados, y una entrada ya mantenida cuando su mapa se enciende no
+  empieza a contar.
+- En un `GWConfig`, `behaviors` (casillas en el inspector), `hold_time` y
+  `double_tap_time` están en cada `GWActionConfig`.
 
 ## Uso: mapas de acciones (contextos)
 
@@ -456,6 +514,27 @@ mando. Sin familia no cambia (`Pad A`):
 
 En Switch los nombres siguen la **posición** del botón: el `JOY_BUTTON_A` de
 Godot es el botón de abajo, que Nintendo llama B.
+
+### Posición o letra impresa: `use_button_labels`
+
+Por defecto los botones del mando se leen por **posición**, como SDL, Steam y
+la mayoría de juegos: `JOY_BUTTON_X` es el botón izquierdo en todos los mandos,
+y en un mando Nintendo se llama `Pad Y` porque eso es lo que tiene impreso.
+
+Activa `use_button_labels` para leerlos por la **letra impresa**: un binding
+`JOY_BUTTON_X` se dispara con el botón que dice X en cualquier mando. Solo
+cambian los mandos de la familia Nintendo (se intercambian A/B y X/Y); los
+nombres, los íconos y el remapeo siguen la misma regla.
+
+```gdscript
+GWInputManager.i.use_button_labels = true
+# o en el recurso: GWConfig.use_button_labels = true
+```
+
+| `JOY_BUTTON_X` en un mando Nintendo | Botón que dispara | Nombre |
+|---|---|---|
+| `use_button_labels = false` (por defecto) | izquierdo (dice Y) | `Pad Y` |
+| `use_button_labels = true` | arriba (dice X) | `Pad X` |
 
 ### Texturas de íconos: `GWGlyphSet`
 

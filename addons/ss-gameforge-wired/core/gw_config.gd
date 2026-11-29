@@ -21,3 +21,6 @@ enum PlayerMode {
 @export_range(2, 8) var max_local_players: int = 2
 ## All actions available in the game.
 @export var actions: Array[GWActionConfig] = []
+## Pad face buttons follow the printed letter instead of the position: "X" is
+## the button labeled X, also on Nintendo pads (A/B and X/Y swap there).
+@export var use_button_labels: bool = false

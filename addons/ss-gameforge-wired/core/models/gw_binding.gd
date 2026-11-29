@@ -62,6 +62,46 @@ static func from_mouse_button(p_mouse_button: MouseButton) -> GWBinding:
 	return b
 
 
+# --- Button labels ---
+
+## When true, face buttons follow the letter printed on the pad instead of its
+## position: a JOY_BUTTON_X binding reads the button labeled X. Only Nintendo
+## pads differ (A/B and X/Y swapped), so only they change. Off by default:
+## position is what SDL, Steam and most games use. Set it through
+## GWInputManager.use_button_labels or GWConfig.use_button_labels.
+static var use_button_labels := false
+
+# Device ids of connected Nintendo-family pads, kept by GWInputManager.
+static var _label_swapped_pads: Dictionary = {}
+
+const _LABEL_SWAP := {
+	JOY_BUTTON_A: JOY_BUTTON_B, JOY_BUTTON_B: JOY_BUTTON_A,
+	JOY_BUTTON_X: JOY_BUTTON_Y, JOY_BUTTON_Y: JOY_BUTTON_X,
+}
+
+
+## Records a pad's family so labels mode knows whether to swap its buttons.
+static func set_pad_family(p_device_id: int, family: int) -> void:
+	if family == 3:  # GWDevice.PadFamily.SWITCH
+		_label_swapped_pads[p_device_id] = true
+	else:
+		_label_swapped_pads.erase(p_device_id)
+
+
+## Converts between a button index on a device and the binding's button.
+## The swap is its own inverse, so it works both ways: physical index of a
+## binding, or binding for a physical press (rebinding).
+static func label_button(button: JoyButton, p_device_id: int) -> JoyButton:
+	if use_button_labels and _label_swapped_pads.has(p_device_id) and _LABEL_SWAP.has(button):
+		return _LABEL_SWAP[button]
+	return button
+
+
+## Physical button index this binding reads on a device.
+func button_on(p_device_id: int) -> JoyButton:
+	return label_button(joy_button, p_device_id)
+
+
 # --- Evaluation ---
 
 ## Returns true if the given InputEvent matches this binding's configuration.
@@ -76,7 +116,7 @@ func matches_event(event: InputEvent) -> bool:
 		BindingType.JOY_BUTTON:
 			if event is InputEventJoypadButton:
 				var ev := event as InputEventJoypadButton
-				return (device_id < 0 or device_id == ev.device) and ev.button_index == joy_button
+				return (device_id < 0 or device_id == ev.device) and ev.button_index == button_on(ev.device)
 		BindingType.JOY_AXIS:
 			if event is InputEventJoypadMotion:
 				var ev := event as InputEventJoypadMotion
@@ -120,7 +160,7 @@ func get_strength(assigned_devices: Array) -> float:
 					continue
 				if device_id >= 0 and device_id != dev_id:
 					continue
-				if Input.is_joy_button_pressed(dev_id, joy_button):
+				if Input.is_joy_button_pressed(dev_id, button_on(dev_id)):
 					return 1.0
 			return 0.0
 		BindingType.JOY_AXIS:
@@ -145,7 +185,7 @@ const _LAYOUT_AWARE_SERVERS: Array[String] = ["Windows", "macOS", "X11", "Waylan
 
 # Pad button names per family: [glyph id, label] for GENERIC, XBOX, PLAYSTATION,
 # SWITCH. Switch names follow the button's position (Godot's A is the bottom
-# button, which Nintendo labels B).
+# button, which Nintendo labels B), unless use_button_labels is on.
 const _PAD_BUTTONS := {
 	JOY_BUTTON_A:              [["a", "A"], ["a", "A"], ["cross", "Cross"], ["b", "B"]],
 	JOY_BUTTON_B:              [["b", "B"], ["b", "B"], ["circle", "Circle"], ["a", "A"]],
@@ -238,6 +278,8 @@ func get_glyph_ids(family: int = 0) -> PackedStringArray:
 func _pad_entry(family: int) -> Array:
 	var fam := clampi(family, 0, 3)
 	if type == BindingType.JOY_BUTTON and _PAD_BUTTONS.has(joy_button):
+		if use_button_labels and fam == 3 and _LABEL_SWAP.has(joy_button):
+			return _PAD_BUTTONS[joy_button][1]  # the letter itself: X is X
 		return _PAD_BUTTONS[joy_button][fam]
 	if type == BindingType.JOY_AXIS:
 		if _PAD_TRIGGERS.has(joy_axis):

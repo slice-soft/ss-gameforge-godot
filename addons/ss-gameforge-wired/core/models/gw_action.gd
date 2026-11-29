@@ -10,6 +10,10 @@ signal bindings_cleared()
 ## Whether this action is a digital button or an analog axis.
 enum ActionType { BUTTON, AXIS }
 
+## Timing behaviors an action can detect. Combine them with |, e.g.
+## action.behaviors = GWAction.HOLD | GWAction.DOUBLE_TAP.
+enum { HOLD = 1, TAP = 2, DOUBLE_TAP = 4 }
+
 ## Internal identifier used in gameplay code (e.g. "jump", "attack").
 var action_name: String = ""
 ## Label for your rebind menu (e.g. "Jump", "Attack").
@@ -31,6 +35,14 @@ var allow_rebind: bool = true
 ## Action maps (contexts) this action belongs to, e.g. ["Gameplay"]. A player
 ## reads the action only while one of them is enabled. Empty = always read.
 var maps: PackedStringArray = []
+## Timing behaviors this action detects (HOLD, TAP, DOUBLE_TAP flags). 0 = none:
+## the long press, tap and double tap queries stay false and their signals quiet.
+var behaviors: int = 0
+## Seconds the action must be held to count as a long press. A shorter press
+## is a tap.
+var hold_time: float = 0.5
+## Seconds after a tap's release in which a second tap makes a double tap.
+var double_tap_time: float = 0.3
 ## Active bindings list (positive direction for AXIS actions).
 var bindings: Array[GWBinding] = []
 ## Axis only — bindings that push toward -1.0.
@@ -200,6 +212,9 @@ func duplicate_full() -> GWAction:
 	copy.negative_name = negative_name
 	copy.allow_rebind = allow_rebind
 	copy.maps = maps.duplicate()
+	copy.behaviors = behaviors
+	copy.hold_time = hold_time
+	copy.double_tap_time = double_tap_time
 	for b in bindings:
 		copy.bindings.append(b.duplicate() as GWBinding)
 	for b in negative_bindings:

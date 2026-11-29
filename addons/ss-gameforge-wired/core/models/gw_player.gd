@@ -11,6 +11,12 @@ signal action_rebound(action_name: String)
 signal active_device_changed(device_id: int)
 ## An action map was enabled or disabled for this player.
 signal map_toggled(map_name: String, enabled: bool)
+## The action has been held for its hold_time (once per press).
+signal action_long_pressed(action_name: String)
+## The action was released before its hold_time.
+signal action_tapped(action_name: String)
+## A tap started within double_tap_time of the previous tap's release.
+signal action_double_tapped(action_name: String)
 
 ## Unique identifier for this player.
 var player_id: int = 0
@@ -45,6 +51,15 @@ var _disabled_maps: Dictionary = {}
 # Actions turned on (by a map) while their input was held: their release is
 # not an edge, since their press never was one.
 var _swallow_release: Dictionary = {}
+# Hold and tap tracking, in Time.get_ticks_usec(). Only real presses (an edge)
+# start a hold; an action turned on while held has none.
+var _press_us: Dictionary = {}         # action_name -> press time
+var _long_done: Dictionary = {}        # action_name -> true once long-pressed this press
+var _tap_release_us: Dictionary = {}   # action_name -> release time of the last tap
+var _long_frames: Dictionary = {}      # action_name -> Vector2i frames
+var _tap_frames: Dictionary = {}
+var _double_frames: Dictionary = {}
+var _double_press: Dictionary = {}     # action_name -> true while the 2nd press of a double is held
 
 
 # --- Device API ---
@@ -223,10 +238,7 @@ func feed_event(event: InputEvent) -> void:
 		return
 	_track_active_device(event)
 	var devs := get_active_device_ids()
-	# Physics frames advance at the start of each step, so an event handled
-	# outside a step belongs to the next one.
-	var physics := Engine.get_physics_frames() + (0 if Engine.is_in_physics_frame() else 1)
-	var frames := Vector2i(Engine.get_process_frames(), physics)
+	var frames := _frames_now()
 	for a_name in actions:
 		var action: GWAction = actions[a_name]
 		if not _action_enabled(action) or not action.matches_event(event):
@@ -235,9 +247,12 @@ func feed_event(event: InputEvent) -> void:
 		var now := action.is_active(devs)
 		if now and not was:
 			_mark_pressed(a_name, frames)
+			_on_press(action, frames)
 		elif was and not now:
 			if not _swallow_release.erase(a_name):
 				_mark_released(a_name, frames)
+				_on_release(action, frames)
+			_press_us.erase(a_name)
 		elif not now and event is InputEventMouseButton and event.is_pressed():
 			# Wheel "buttons" never read as held: count the press itself.
 			_mark_pressed(a_name, frames)
@@ -248,11 +263,66 @@ func feed_event(event: InputEvent) -> void:
 func clear_input_state() -> void:
 	_held.clear()
 	_swallow_release.clear()
+	_clear_timing()
 	_pressed_frames.clear()
 	_released_frames.clear()
 	_last_event = null
 	_last_event_pressed.clear()
 	_last_event_released.clear()
+
+
+# --- Hold and tap ---
+
+## Seconds the action has been held in the current press (0 when released, or
+## when it was already held as its map turned on).
+func get_action_hold_time(action_name: String) -> float:
+	if not _held.get(action_name, false) or not _press_us.has(action_name):
+		return 0.0
+	return float(Time.get_ticks_usec() - int(_press_us[action_name])) / 1000000.0
+
+
+## True while the action has been held for at least `seconds`.
+func is_action_held_for(action_name: String, seconds: float) -> bool:
+	return _held.get(action_name, false) and _press_us.has(action_name) \
+		and get_action_hold_time(action_name) >= seconds
+
+
+## True in the frame the action reaches its hold_time while held (once per press).
+func is_action_long_pressed(action_name: String) -> bool:
+	# Catch up first, so the answer is right whenever in the frame it is asked.
+	tick()
+	return _is_current_frame(_long_frames.get(action_name, Vector2i(-1, -1)))
+
+
+## True in the frame the action is released before its hold_time. Both taps of
+## a double tap count as taps too.
+func is_action_tapped(action_name: String) -> bool:
+	return _is_current_frame(_tap_frames.get(action_name, Vector2i(-1, -1)))
+
+
+## True in the frame of the second press of a double tap: it starts within
+## double_tap_time of the release of a tap.
+func is_action_double_tapped(action_name: String) -> bool:
+	return _is_current_frame(_double_frames.get(action_name, Vector2i(-1, -1)))
+
+
+## Advances hold timers. GWInputManager calls it every frame; call it yourself
+## only for a player you drive without the manager.
+func tick() -> void:
+	if _press_us.is_empty():
+		return
+	var now := Time.get_ticks_usec()
+	var frames := _frames_now()
+	for a_name in _press_us.keys():
+		if _long_done.has(a_name) or not _held.get(a_name, false):
+			continue
+		var action: GWAction = actions.get(a_name)
+		if action == null or not (action.behaviors & GWAction.HOLD):
+			continue
+		if now - int(_press_us[a_name]) >= int(action.hold_time * 1000000.0):
+			_long_done[a_name] = true
+			_long_frames[a_name] = frames
+			action_long_pressed.emit(a_name)
 
 
 ## Returns a movement vector from four directional action names.
@@ -399,9 +469,15 @@ func _resync_held() -> void:
 			_swallow_release[a_name] = true
 		elif not now:
 			_swallow_release.erase(a_name)
+			_press_us.erase(a_name)
+			_tap_release_us.erase(a_name)
+			_double_press.erase(a_name)
 		_held[a_name] = now
 		_pressed_frames.erase(a_name)
 		_released_frames.erase(a_name)
+		_long_frames.erase(a_name)
+		_tap_frames.erase(a_name)
+		_double_frames.erase(a_name)
 	_last_event = null
 	_last_event_pressed.clear()
 	_last_event_released.clear()
@@ -449,6 +525,56 @@ func _event_belongs_to_player(event: InputEvent) -> bool:
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		return owns_device(event.device)
 	return false
+
+
+func _on_press(action: GWAction, frames: Vector2i) -> void:
+	var a_name := action.action_name
+	var now := Time.get_ticks_usec()
+	_press_us[a_name] = now
+	_long_done.erase(a_name)
+	if _tap_release_us.has(a_name) and action.behaviors & GWAction.DOUBLE_TAP:
+		if now - int(_tap_release_us[a_name]) <= int(action.double_tap_time * 1000000.0):
+			_double_frames[a_name] = frames
+			# A third quick tap starts a new pair instead of another double.
+			_tap_release_us.erase(a_name)
+			_double_press[a_name] = true
+			action_double_tapped.emit(a_name)
+			return
+		_tap_release_us.erase(a_name)
+
+
+func _on_release(action: GWAction, frames: Vector2i) -> void:
+	var a_name := action.action_name
+	var was_double := _double_press.erase(a_name)
+	if not _press_us.has(a_name) or _long_done.has(a_name):
+		_tap_release_us.erase(a_name)
+		return
+	var now := Time.get_ticks_usec()
+	if now - int(_press_us[a_name]) < int(action.hold_time * 1000000.0):
+		if not was_double and action.behaviors & GWAction.DOUBLE_TAP:
+			_tap_release_us[a_name] = now
+		if action.behaviors & GWAction.TAP:
+			_tap_frames[a_name] = frames
+			action_tapped.emit(a_name)
+	else:
+		_tap_release_us.erase(a_name)
+
+
+func _clear_timing() -> void:
+	_press_us.clear()
+	_long_done.clear()
+	_tap_release_us.clear()
+	_long_frames.clear()
+	_tap_frames.clear()
+	_double_frames.clear()
+	_double_press.clear()
+
+
+# Frame stamp for edges. Physics frames advance at the start of each step, so
+# something handled outside a step belongs to the next one.
+static func _frames_now() -> Vector2i:
+	var physics := Engine.get_physics_frames() + (0 if Engine.is_in_physics_frame() else 1)
+	return Vector2i(Engine.get_process_frames(), physics)
 
 
 func _mark_pressed(a_name: String, frames: Vector2i) -> void:

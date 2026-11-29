@@ -25,6 +25,12 @@ signal unassigned_device_pressed(device_id: int)
 signal active_device_changed(player_id: int, device_id: int)
 ## An action map was enabled or disabled for a player.
 signal map_toggled(player_id: int, map_name: String, enabled: bool)
+## A player held an action for its hold_time (once per press).
+signal action_long_pressed(player_id: int, action_name: String)
+## A player released an action before its hold_time.
+signal action_tapped(player_id: int, action_name: String)
+## A player tapped an action twice within its double_tap_time.
+signal action_double_tapped(player_id: int, action_name: String)
 
 # --- Constants ---
 const DEFAULT_SAVE_PATH := "user://gw_bindings.json"
@@ -44,10 +50,24 @@ var _rebind_ctx: Dictionary = {}
 ## reconnect. { device_id: player_id }
 var _pad_owner_on_disconnect: Dictionary = {}
 
+## When true, pad face buttons follow the printed letter, not the position:
+## "X" is the button labeled X on any pad. Only Nintendo pads change (A/B and
+## X/Y swap). Off by default. Names and glyphs follow the same rule.
+var use_button_labels: bool:
+	get: return GWBinding.use_button_labels
+	set(value):
+		if value == GWBinding.use_button_labels:
+			return
+		GWBinding.use_button_labels = value
+		for p in players.values():
+			(p as GWPlayer).clear_input_state()
+
 
 # --- Lifecycle ---
 
 func _ready() -> void:
+	# Hold timers advance before game nodes read them in the same frame.
+	process_priority = -1000
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_scan_devices()
 
@@ -66,6 +86,11 @@ func _input(event: InputEvent) -> void:
 			unassigned_device_pressed.emit(dev_id)
 
 
+func _process(_delta: float) -> void:
+	for player_id in players:
+		(players[player_id] as GWPlayer).tick()
+
+
 # --- Config API ---
 
 ## Initializes the system from a GWConfig resource created in the editor panel.
@@ -74,6 +99,7 @@ func load_config(config: GWConfig) -> void:
 	for player_id in players.keys():
 		remove_player(player_id)
 	_action_templates.clear()
+	use_button_labels = config.use_button_labels
 
 	for action_cfg in config.actions:
 		var a: GWAction
@@ -99,6 +125,9 @@ func load_config(config: GWConfig) -> void:
 				action_cfg.maps
 			)
 		a.allow_rebind = action_cfg.allow_rebind
+		a.behaviors = action_cfg.behaviors
+		a.hold_time = action_cfg.hold_time
+		a.double_tap_time = action_cfg.double_tap_time
 		a.description = action_cfg.description
 
 	match config.player_mode:
@@ -220,6 +249,9 @@ func create_player(player_id: int, player_name: String = "") -> GWPlayer:
 	player.device_unassigned.connect(_on_player_device_unassigned.bind(player_id))
 	player.active_device_changed.connect(func(device_id): active_device_changed.emit(player_id, device_id))
 	player.map_toggled.connect(func(map_name, enabled): map_toggled.emit(player_id, map_name, enabled))
+	player.action_long_pressed.connect(func(a): action_long_pressed.emit(player_id, a))
+	player.action_tapped.connect(func(a): action_tapped.emit(player_id, a))
+	player.action_double_tapped.connect(func(a): action_double_tapped.emit(player_id, a))
 	players[player_id] = player
 	player_created.emit(player_id)
 	return player
@@ -302,6 +334,38 @@ func get_vector(neg_x: String, pos_x: String, neg_y: String, pos_y: String, play
 	if player == null:
 		return Vector2.ZERO
 	return player.get_vector(neg_x, pos_x, neg_y, pos_y)
+
+
+# --- Hold and tap ---
+
+## True in the frame the action reaches its hold_time while held (once per press).
+func is_action_long_pressed(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_long_pressed(action_name)
+
+
+## True in the frame the action is released before its hold_time.
+func is_action_tapped(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_tapped(action_name)
+
+
+## True in the frame of the second press of a double tap.
+func is_action_double_tapped(action_name: String, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_double_tapped(action_name)
+
+
+## Seconds the action has been held in the current press (0 when released).
+func get_action_hold_time(action_name: String, player_id: int = 0) -> float:
+	var player := get_player(player_id)
+	return player.get_action_hold_time(action_name) if player != null else 0.0
+
+
+## True while the action has been held for at least `seconds`.
+func is_action_held_for(action_name: String, seconds: float, player_id: int = 0) -> bool:
+	var player := get_player(player_id)
+	return player != null and player.is_action_held_for(action_name, seconds)
 
 
 # --- Action maps ---
@@ -552,12 +616,14 @@ func _scan_devices() -> void:
 	devices[-1] = GWDevice.create_keyboard_mouse()
 	for idx in Input.get_connected_joypads():
 		devices[idx] = GWDevice.create_gamepad(idx)
+		GWBinding.set_pad_family(idx, devices[idx].pad_family)
 
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
 	if connected:
 		var d := GWDevice.create_gamepad(device_id)
 		devices[device_id] = d
+		GWBinding.set_pad_family(device_id, d.pad_family)
 		# Hand the pad back to whoever owned it before it dropped.
 		var owner_id: int = _pad_owner_on_disconnect.get(device_id, -1)
 		_pad_owner_on_disconnect.erase(device_id)
@@ -683,7 +749,7 @@ func _process_rebind_input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton:
 		var ev := event as InputEventJoypadButton
 		if ev.is_pressed():
-			new_binding = GWBinding.from_joy_button(ev.button_index)
+			new_binding = GWBinding.from_joy_button(GWBinding.label_button(ev.button_index, ev.device))
 	elif event is InputEventJoypadMotion:
 		var ev := event as InputEventJoypadMotion
 		if absf(ev.axis_value) > 0.5:
