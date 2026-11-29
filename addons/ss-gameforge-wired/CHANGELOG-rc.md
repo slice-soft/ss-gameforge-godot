@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0-rc.4](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0-rc.3...ss-gameforge-wired-v2.1.0-rc.4) (2026-11-29)
+
+
+### Features
+
+* **wired:** edit default bindings in the editor panel ([#81](https://github.com/slice-soft/ss-gameforge-godot/issues/81)) ([#119](https://github.com/slice-soft/ss-gameforge-godot/issues/119)) ([bf53534](https://github.com/slice-soft/ss-gameforge-godot/commit/bf53534ba9dc2ba6e1bb6a5eb419ce3a68d9db8d))
+
 ## [2.1.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0-rc.2...ss-gameforge-wired-v2.1.0-rc.3) (2026-11-29)
 
 
