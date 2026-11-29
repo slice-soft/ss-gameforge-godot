@@ -1,3 +1,4 @@
+@tool
 ## Atom of the input system. Represents a single physical input.
 ## Bindings do not know which action they belong to.
 extends Resource
@@ -62,6 +63,70 @@ static func from_mouse_button(p_mouse_button: MouseButton) -> GWBinding:
 	return b
 
 
+## Binding for the input an event comes from, as rebinding captures it: a key
+## press (physical position), mouse button press, pad button press, or pad
+## axis pushed past half way. null for anything else (releases, echoes, small
+## stick moves). Pad bindings use device_id -1 (any pad).
+static func from_event(event: InputEvent) -> GWBinding:
+	if event is InputEventKey:
+		var ev := event as InputEventKey
+		if ev.is_pressed() and not ev.is_echo():
+			return from_key(ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode)
+	elif event is InputEventMouseButton:
+		var ev := event as InputEventMouseButton
+		if ev.is_pressed():
+			return from_mouse_button(ev.button_index)
+	elif event is InputEventJoypadButton:
+		var ev := event as InputEventJoypadButton
+		if ev.is_pressed():
+			return from_joy_button(ev.button_index)
+	elif event is InputEventJoypadMotion:
+		var ev := event as InputEventJoypadMotion
+		if absf(ev.axis_value) > 0.5:
+			return from_joy_axis(ev.axis, 1.0 if ev.axis_value > 0.0 else -1.0)
+	return null
+
+
+# --- Button labels ---
+
+## When true, face buttons follow the letter printed on the pad instead of its
+## position: a JOY_BUTTON_X binding reads the button labeled X. Only Nintendo
+## pads differ (A/B and X/Y swapped), so only they change. Off by default:
+## position is what SDL, Steam and most games use. Set it through
+## GWInputManager.use_button_labels or GWConfig.use_button_labels.
+static var use_button_labels := false
+
+# Device ids of connected Nintendo-family pads, kept by GWInputManager.
+static var _label_swapped_pads: Dictionary = {}
+
+const _LABEL_SWAP := {
+	JOY_BUTTON_A: JOY_BUTTON_B, JOY_BUTTON_B: JOY_BUTTON_A,
+	JOY_BUTTON_X: JOY_BUTTON_Y, JOY_BUTTON_Y: JOY_BUTTON_X,
+}
+
+
+## Records a pad's family so labels mode knows whether to swap its buttons.
+static func set_pad_family(p_device_id: int, family: int) -> void:
+	if family == 3:  # GWDevice.PadFamily.SWITCH
+		_label_swapped_pads[p_device_id] = true
+	else:
+		_label_swapped_pads.erase(p_device_id)
+
+
+## Converts between a button index on a device and the binding's button.
+## The swap is its own inverse, so it works both ways: physical index of a
+## binding, or binding for a physical press (rebinding).
+static func label_button(button: JoyButton, p_device_id: int) -> JoyButton:
+	if use_button_labels and _label_swapped_pads.has(p_device_id) and _LABEL_SWAP.has(button):
+		return _LABEL_SWAP[button]
+	return button
+
+
+## Physical button index this binding reads on a device.
+func button_on(p_device_id: int) -> JoyButton:
+	return label_button(joy_button, p_device_id)
+
+
 # --- Evaluation ---
 
 ## Returns true if the given InputEvent matches this binding's configuration.
@@ -76,7 +141,7 @@ func matches_event(event: InputEvent) -> bool:
 		BindingType.JOY_BUTTON:
 			if event is InputEventJoypadButton:
 				var ev := event as InputEventJoypadButton
-				return (device_id < 0 or device_id == ev.device) and ev.button_index == joy_button
+				return (device_id < 0 or device_id == ev.device) and ev.button_index == button_on(ev.device)
 		BindingType.JOY_AXIS:
 			if event is InputEventJoypadMotion:
 				var ev := event as InputEventJoypadMotion
@@ -120,7 +185,7 @@ func get_strength(assigned_devices: Array) -> float:
 					continue
 				if device_id >= 0 and device_id != dev_id:
 					continue
-				if Input.is_joy_button_pressed(dev_id, joy_button):
+				if Input.is_joy_button_pressed(dev_id, button_on(dev_id)):
 					return 1.0
 			return 0.0
 		BindingType.JOY_AXIS:
@@ -143,8 +208,41 @@ func get_strength(assigned_devices: Array) -> float:
 const _LAYOUT_AWARE_SERVERS: Array[String] = ["Windows", "macOS", "X11", "Wayland"]
 
 
+# Pad button names per family: [glyph id, label] for GENERIC, XBOX, PLAYSTATION,
+# SWITCH. Switch names follow the button's position (Godot's A is the bottom
+# button, which Nintendo labels B), unless use_button_labels is on.
+const _PAD_BUTTONS := {
+	JOY_BUTTON_A:              [["a", "A"], ["a", "A"], ["cross", "Cross"], ["b", "B"]],
+	JOY_BUTTON_B:              [["b", "B"], ["b", "B"], ["circle", "Circle"], ["a", "A"]],
+	JOY_BUTTON_X:              [["x", "X"], ["x", "X"], ["square", "Square"], ["y", "Y"]],
+	JOY_BUTTON_Y:              [["y", "Y"], ["y", "Y"], ["triangle", "Triangle"], ["x", "X"]],
+	JOY_BUTTON_LEFT_SHOULDER:  [["lb", "LB"], ["lb", "LB"], ["l1", "L1"], ["l", "L"]],
+	JOY_BUTTON_RIGHT_SHOULDER: [["rb", "RB"], ["rb", "RB"], ["r1", "R1"], ["r", "R"]],
+	JOY_BUTTON_BACK:           [["back", "Back"], ["view", "View"], ["share", "Share"], ["minus", "-"]],
+	JOY_BUTTON_START:          [["start", "Start"], ["menu", "Menu"], ["options", "Options"], ["plus", "+"]],
+	JOY_BUTTON_GUIDE:          [["guide", "Guide"], ["guide", "Xbox"], ["ps", "PS"], ["home", "Home"]],
+	JOY_BUTTON_LEFT_STICK:     [["ls", "LS"], ["ls", "LS"], ["l3", "L3"], ["ls", "LS"]],
+	JOY_BUTTON_RIGHT_STICK:    [["rs", "RS"], ["rs", "RS"], ["r3", "R3"], ["rs", "RS"]],
+	JOY_BUTTON_DPAD_UP:        [["dpad_up", "D-Up"], ["dpad_up", "D-Up"], ["dpad_up", "D-Up"], ["dpad_up", "D-Up"]],
+	JOY_BUTTON_DPAD_DOWN:      [["dpad_down", "D-Down"], ["dpad_down", "D-Down"], ["dpad_down", "D-Down"], ["dpad_down", "D-Down"]],
+	JOY_BUTTON_DPAD_LEFT:      [["dpad_left", "D-Left"], ["dpad_left", "D-Left"], ["dpad_left", "D-Left"], ["dpad_left", "D-Left"]],
+	JOY_BUTTON_DPAD_RIGHT:     [["dpad_right", "D-Right"], ["dpad_right", "D-Right"], ["dpad_right", "D-Right"], ["dpad_right", "D-Right"]],
+}
+const _PAD_TRIGGERS := {
+	JOY_AXIS_TRIGGER_LEFT:  [["lt", "LT"], ["lt", "LT"], ["l2", "L2"], ["zl", "ZL"]],
+	JOY_AXIS_TRIGGER_RIGHT: [["rt", "RT"], ["rt", "RT"], ["r2", "R2"], ["zr", "ZR"]],
+}
+const _FAMILY_PREFIX := ["pad", "xbox", "ps", "switch"]
+
+
 ## Returns a human-readable label: "Space", "Pad A", "Pad LX +", "Mouse L", etc.
-func get_display_name() -> String:
+## Pass a GWDevice.PadFamily to name pad inputs the way that pad prints them:
+## "Pad Cross", "Pad ZL", "Pad LS →".
+func get_display_name(family: int = -1) -> String:
+	if family >= 0 and (type == BindingType.JOY_BUTTON or type == BindingType.JOY_AXIS):
+		var label := _pad_entry(family)[1] as String
+		if label != "":
+			return "Pad " + label
 	match type:
 		BindingType.KEY:
 			# Label of the key at this position on the user's current layout.
@@ -168,6 +266,68 @@ func get_display_name() -> String:
 			var dir_str := "+" if axis_direction > 0.0 else "-"
 			return "Pad %s %s" % [_joy_axis_name(joy_axis), dir_str]
 	return "Unknown"
+
+
+## Glyph ids for this binding, most specific first: the family's own id
+## ("ps_cross") then the generic pad id ("pad_a"). Keyboard and mouse have one
+## ("key_w", "mouse_left"). GWGlyphSet looks textures up by these ids.
+func get_glyph_ids(family: int = 0) -> PackedStringArray:
+	match type:
+		BindingType.KEY:
+			# The label on the player's layout first (Z on AZERTY), then the US name.
+			var ids := PackedStringArray()
+			if _LAYOUT_AWARE_SERVERS.has(DisplayServer.get_name()):
+				var local := DisplayServer.keyboard_get_label_from_physical(key_code)
+				if local != KEY_NONE and local != key_code:
+					ids.append("key_" + OS.get_keycode_string(local).to_lower().replace(" ", "_"))
+			ids.append("key_" + OS.get_keycode_string(key_code).to_lower().replace(" ", "_"))
+			return ids
+		BindingType.MOUSE_BUTTON:
+			var m := {
+				MOUSE_BUTTON_LEFT: "left", MOUSE_BUTTON_RIGHT: "right", MOUSE_BUTTON_MIDDLE: "middle",
+				MOUSE_BUTTON_WHEEL_UP: "wheel_up", MOUSE_BUTTON_WHEEL_DOWN: "wheel_down",
+			}
+			return PackedStringArray(["mouse_" + str(m.get(mouse_button, mouse_button))])
+	var ids := PackedStringArray()
+	var fam := clampi(family, 0, 3)
+	var own := _pad_entry(fam)[0] as String
+	if own != "":
+		ids.append("%s_%s" % [_FAMILY_PREFIX[fam], own])
+	var generic := _pad_entry(0)[0] as String
+	if generic != "" and fam != 0:
+		ids.append("pad_" + generic)
+	return ids
+
+
+# [glyph id, label] of a pad input for a family; ["", ""] when unnamed.
+func _pad_entry(family: int) -> Array:
+	var fam := clampi(family, 0, 3)
+	if type == BindingType.JOY_BUTTON and _PAD_BUTTONS.has(joy_button):
+		if use_button_labels and fam == 3 and _LABEL_SWAP.has(joy_button):
+			return _PAD_BUTTONS[joy_button][1]  # the letter itself: X is X
+		return _PAD_BUTTONS[joy_button][fam]
+	if type == BindingType.JOY_AXIS:
+		if _PAD_TRIGGERS.has(joy_axis):
+			return _PAD_TRIGGERS[joy_axis][fam]
+		var stick := ""
+		match joy_axis:
+			JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y: stick = "ls"
+			JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y: stick = "rs"
+		if stick != "":
+			var horizontal := joy_axis == JOY_AXIS_LEFT_X or joy_axis == JOY_AXIS_RIGHT_X
+			var dir := ""
+			var arrow := ""
+			if horizontal:
+				dir = "right" if axis_direction > 0.0 else "left"
+				arrow = "→" if axis_direction > 0.0 else "←"
+			else:
+				dir = "down" if axis_direction > 0.0 else "up"
+				arrow = "↓" if axis_direction > 0.0 else "↑"
+			var stick_label := stick.to_upper()
+			if fam == 2:
+				stick_label = "L3" if stick == "ls" else "R3"
+			return ["%s_%s" % [stick, dir], "%s %s" % [stick_label, arrow]]
+	return ["", ""]
 
 
 static func _joy_button_name(button: JoyButton) -> String:
@@ -201,6 +361,19 @@ static func _joy_axis_name(axis: JoyAxis) -> String:
 
 
 # --- Serialization ---
+
+## True when both bindings read the same physical input (device and deadzone
+## are not compared).
+func same_input(other: GWBinding) -> bool:
+	if other == null or other.type != type:
+		return false
+	match type:
+		BindingType.KEY:          return other.key_code == key_code
+		BindingType.MOUSE_BUTTON: return other.mouse_button == mouse_button
+		BindingType.JOY_BUTTON:   return other.joy_button == joy_button
+		BindingType.JOY_AXIS:     return other.joy_axis == joy_axis and signf(other.axis_direction) == signf(axis_direction)
+	return false
+
 
 ## Serializes this binding to a plain Dictionary.
 func to_dict() -> Dictionary:

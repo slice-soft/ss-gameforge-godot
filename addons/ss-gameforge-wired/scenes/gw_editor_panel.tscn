@@ -91,77 +91,91 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "- Remove"
 
-[node name="RightPanel" type="VBoxContainer" parent="MainSplit"]
+[node name="RightScroll" type="ScrollContainer" parent="MainSplit"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+
+[node name="RightPanel" type="VBoxContainer" parent="MainSplit/RightScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="PropertiesTitle" type="Label" parent="MainSplit/RightPanel"]
+[node name="PropertiesTitle" type="Label" parent="MainSplit/RightScroll/RightPanel"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76737565, 0.8808251, 1, 1)
 theme_override_font_sizes/font_size = 11
 text = "Properties"
 
-[node name="PropPlaceholder" type="Label" parent="MainSplit/RightPanel"]
+[node name="PropPlaceholder" type="Label" parent="MainSplit/RightScroll/RightPanel"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.735357, 0.735357, 0.735357, 1)
 text = "Select an action to edit its properties."
 
-[node name="PropGrid" type="GridContainer" parent="MainSplit/RightPanel"]
+[node name="PropGrid" type="GridContainer" parent="MainSplit/RightScroll/RightPanel"]
 visible = false
 layout_mode = 2
-size_flags_vertical = 3
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 columns = 2
 
-[node name="ActionIdTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="ActionIdTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Action Id"
 horizontal_alignment = 2
 
-[node name="ActionIdValueLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="ActionIdValueLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="NameTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="NameTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Name"
 horizontal_alignment = 2
 
-[node name="PropName" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropName" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 
-[node name="DescriptiveNameTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="DescriptiveNameTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Descriptive Name"
 horizontal_alignment = 2
 
-[node name="PropDescName" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropDescName" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 
-[node name="DescriptionTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="DescriptionTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Description"
 horizontal_alignment = 2
 
-[node name="PropDescription" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropDescription" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 placeholder_text = "e.g. Hold to charge, press to dash..."
 
-[node name="CategoryTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="CategoryTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Category"
 horizontal_alignment = 2
 
-[node name="PropCategory" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropCategory" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 
-[node name="TypeTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="MapsTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
+layout_mode = 2
+text = "Maps"
+horizontal_alignment = 2
+
+[node name="PropMaps" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
+layout_mode = 2
+tooltip_text = "Action maps (contexts) this action belongs to, comma separated, e.g. Gameplay, Vehicle. Empty = always read."
+placeholder_text = "Gameplay, UI..."
+
+[node name="TypeTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Type"
 horizontal_alignment = 2
 
-[node name="PropType" type="OptionButton" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropType" type="OptionButton" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 item_count = 2
 popup/item_0/text = "Button"
@@ -169,28 +183,28 @@ popup/item_0/id = 0
 popup/item_1/text = "Axis"
 popup/item_1/id = 1
 
-[node name="PositiveNameTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PositiveNameTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Positive Name"
 horizontal_alignment = 2
 
-[node name="PropPositiveName" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropPositiveName" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 placeholder_text = "e.g. right, up"
 
-[node name="NegativeNameTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="NegativeNameTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Negative Name"
 
-[node name="PropNegativeName" type="LineEdit" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropNegativeName" type="LineEdit" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 placeholder_text = "e.g. left, down"
 
-[node name="AllowRebindTextLabel" type="Label" parent="MainSplit/RightPanel/PropGrid"]
+[node name="AllowRebindTextLabel" type="Label" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 text = "Allow Rebind"
 
-[node name="PropAllowRebind" type="CheckBox" parent="MainSplit/RightPanel/PropGrid"]
+[node name="PropAllowRebind" type="CheckBox" parent="MainSplit/RightScroll/RightPanel/PropGrid"]
 layout_mode = 2
 
 [node name="SeparatorBottom" type="HSeparator" parent="."]

@@ -26,8 +26,11 @@ caja de diálogo en pantalla o un globo sobre un personaje, en 2D o en 3D
 - `@export layout`: `SCREEN` (caja abajo) o `BUBBLE` (globo).
 - `@export input_mode`: `AUTO`, `EVENTS`, `POLLING` o `NONE`.
 - `DialogueView3D` es un globo `Node3D` que envuelve un `DialogueView`.
+- `@export box_scene`: tu propia escena para la caja; `get_box()` la devuelve.
+- Fuentes mezcladas y alfabetos propios (fuentes en el Área de Uso Privado) en una línea; `text_processor` convierte tu propio marcado en BBCode.
 - `DialogueSpeaker` da a una línea nombre, retrato y voz; `get_speaker()` devuelve el actual.
-- Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_finished`.
+- Las etiquetas `[wait]`, `[speed]` y `[emit]` dentro de una línea pausan, cambian la velocidad o lanzan `dialogue_event(name)`.
+- Señales: `dialogue_started`, `line_changed(index)`, `character_typed(character)`, `dialogue_event(event_name)`, `dialogue_finished`.
 - `@export skip_action` es la acción de entrada que salta el tipeo o avanza. Por defecto `ui_accept`.
 - `DialogueResource` contiene las líneas y toda la configuración de tiempos y animación.
 - `DialogueConstants.AdvanceMode`: `AUTO`, `MANUAL`, `HYBRID`.
@@ -220,6 +223,84 @@ Para cualquier otra cosa por carácter — mover la boca, tu propio sistema de
 sonido — conecta `character_typed(character)`, que se emite con cada carácter
 que aparece.
 
+## Uso: pausas, velocidad y eventos dentro de una línea
+
+Escribe estas etiquetas dentro de una línea. Actúan mientras se escribe y nunca
+se ven en pantalla ni en el historial:
+
+| Etiqueta | Hace |
+|---|---|
+| `[wait=0.8]` | Pausa el tipeo ahí 0.8 s. `[wait]` solo pausa 0.5 s. |
+| `[speed=2]...[/speed]` | Escribe esa parte 2× más rápido; `0.5` es la mitad. `[/speed]` vuelve a la normal. |
+| `[emit=nombre]` | Emite `dialogue_event("nombre")` cuando el tipeo llega a ese punto. |
+
+```gdscript
+resource.dialogues = [
+	"Espera...[wait=0.8] ¿escuchaste eso?[emit=thunder]",
+	"[speed=0.3]Muy... despacio...[/speed] ¡AHORA RÁPIDO!",
+]
+
+func _ready() -> void:
+	$DialogueView.dialogue_event.connect(_on_dialogue_event)
+
+func _on_dialogue_event(event_name: String) -> void:
+	match event_name:
+		"thunder":
+			$Camera.shake()
+			$Thunder.play()
+```
+
+`[emit]` sirve para lo que el juego deba hacer en esa palabra exacta: sacudir la
+cámara, un sonido, cambiar el retrato. El nombre es texto libre, así que
+`[emit=cara:enojada]` también funciona; sepáralo tú.
+
+- Las etiquetas se mezclan con BBCode (`[b]Corre[/b][wait] ¡ya!`) y funcionan en
+  texto traducido, así cada traductor mueve las pausas donde su idioma las pida.
+- Saltar una línea la muestra completa de una vez y emite los eventos que aún
+  no había alcanzado, en orden, para que el juego no se pierda ninguno. Volver
+  con `back()` a una línea no emite sus eventos otra vez.
+- Una etiqueta con un valor inválido (`[wait=x]`, `[speed=0]`, `[emit=]`) se
+  quita del texto con un aviso. Para mostrar una etiqueta como texto, escribe
+  `[lb]wait]`.
+
+`DialogueView3D` también reenvía `dialogue_event`.
+
+## Uso: alfabetos propios y fuentes mezcladas
+
+Una línea puede mezclar fuentes: una parte con la fuente de tu juego y otra con
+otra distinta, como un alfabeto inventado (runas, una escritura alienígena o
+antigua, un idioma construido). Las fuentes también pueden dibujar sus glifos en
+el Área de Uso Privado de Unicode (U+E000 en adelante), que es donde la mayoría
+de fuentes de alfabetos propios los ponen. El tipeo, la voz,
+`character_typed` y las etiquetas funcionan igual a través de los cambios de
+fuente.
+
+Solo con BBCode:
+
+```gdscript
+"El letrero dice: [font=res://fonts/runas.ttf]hola viajero[/font]"
+```
+
+### Tu propio marcado: `text_processor`
+
+Para escribir `[runa]...[/runa]` en vez del BBCode completo, o para convertir el
+texto (un transliterador de tu idioma a los glifos del alfabeto), define
+`text_processor`. Es un `Callable` opcional que recibe cada línea después de la
+traducción y antes de leer las etiquetas, y devuelve el texto a mostrar:
+
+```gdscript
+# [runa]hola[/runa] -> el mismo texto con la fuente de runas
+$DialogueView.text_processor = func(line: String) -> String:
+	return line.replace("[runa]", "[font=res://fonts/runas.ttf]").replace("[/runa]", "[/font]")
+```
+
+- Deja `[wait]`, `[speed]` y `[emit]` fuera de tus bloques si tu procesador
+  reescribe el texto dentro de ellos.
+- Si los glifos se ven pequeños junto a tu fuente principal, es la fuente la que
+  los dibuja pequeños: escálalos en la propia fuente, o envuelve el bloque en
+  `[font_size=30]...[/font_size]` desde el procesador.
+- `DialogueView3D` también tiene `text_processor`.
+
 ## Uso: historial y volver atrás
 
 Cada línea que muestra una vista se escribe en su `history`, un recurso
@@ -304,6 +385,49 @@ a saltar de línea (layout `BUBBLE`, por defecto 320 px).
 Para una caja con textura, define `background_texture` (se dibuja como 9-slice,
 con `texture_patch_margin` píxeles de borde sin estirar). `background_color`
 entonces tiñe la textura, y el borde y las esquinas se ignoran.
+
+## Uso: tu propia caja
+
+Cuando el tema no alcanza (retrato a la derecha, una pestaña flotante con el
+nombre, un marco de varias piezas, partes animadas), haz tu propia escena para
+la caja y asígnala a `box_scene`:
+
+```gdscript
+dialogue_view.box_scene = preload("res://ui/mi_caja_dialogo.tscn")
+```
+
+La raíz de la escena es la caja. Hazla un `Container` (`PanelContainer`,
+`VBoxContainer`...) para que tome el tamaño de su contenido. Dentro, en
+cualquier lugar y a cualquier profundidad, la vista busca estos nodos por nombre:
+
+| Nodo | Tipo | |
+|---|---|---|
+| `DialogueText` | `RichTextLabel` | Obligatorio. Activa `fit_content`. |
+| `SpeakerName` | `Label` | Opcional. Se oculta cuando la línea no tiene personaje. |
+| `Portrait` | `TextureRect` | Opcional. Se oculta cuando el personaje no tiene retrato. |
+| `PortraitFrame` | cualquier `Control` | Opcional. Se muestra y oculta con el retrato, para un marco alrededor. |
+
+```
+MiCajaDialogo (VBoxContainer)
+├── NameTag (PanelContainer)
+│   └── SpeakerName (Label)
+└── Body (PanelContainer)
+    └── Row (HBoxContainer)
+        ├── DialogueText (RichTextLabel)
+        └── PortraitFrame (PanelContainer)
+            └── Portrait (TextureRect)
+```
+
+- La vista sigue haciendo todo lo demás: tipeo, voz, etiquetas, entrada,
+  historial, animaciones de abrir y cerrar, ocultar. Funciona en los dos layouts
+  y en `DialogueView3D` (también tiene `box_scene`).
+- La escena conserva su propio estilo: `dialogue_theme` entonces solo ubica la
+  caja (`position_margin` en `SCREEN`, `bubble_max_width` en `BUBBLE`). El
+  `name_color` de un personaje sigue mandando sobre el color de la escena.
+- `get_box()` devuelve la caja, para llegar a tus propios nodos, por ejemplo para
+  cambiar un marco según el personaje en `line_changed`.
+- Asigna `box_scene` antes de que la vista entre al árbol. Una escena sin
+  `DialogueText` vuelve a la caja incluida, con un error.
 
 ## BBCode
 

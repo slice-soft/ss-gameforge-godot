@@ -10,6 +10,10 @@ signal bindings_cleared()
 ## Whether this action is a digital button or an analog axis.
 enum ActionType { BUTTON, AXIS }
 
+## Timing behaviors an action can detect. Combine them with |, e.g.
+## action.behaviors = GWAction.HOLD | GWAction.DOUBLE_TAP.
+enum { HOLD = 1, TAP = 2, DOUBLE_TAP = 4 }
+
 ## Internal identifier used in gameplay code (e.g. "jump", "attack").
 var action_name: String = ""
 ## Label for your rebind menu (e.g. "Jump", "Attack").
@@ -28,6 +32,17 @@ var positive_name: String = ""
 var negative_name: String = ""
 ## If false, start_rebind_listen() refuses this action; hide it from your rebind menu.
 var allow_rebind: bool = true
+## Action maps (contexts) this action belongs to, e.g. ["Gameplay"]. A player
+## reads the action only while one of them is enabled. Empty = always read.
+var maps: PackedStringArray = []
+## Timing behaviors this action detects (HOLD, TAP, DOUBLE_TAP flags). 0 = none:
+## the long press, tap and double tap queries stay false and their signals quiet.
+var behaviors: int = 0
+## Seconds the action must be held to count as a long press. A shorter press
+## is a tap.
+var hold_time: float = 0.5
+## Seconds after a tap's release in which a second tap makes a double tap.
+var double_tap_time: float = 0.3
 ## Active bindings list (positive direction for AXIS actions).
 var bindings: Array[GWBinding] = []
 ## Axis only — bindings that push toward -1.0.
@@ -63,11 +78,13 @@ func set_binding(index: int, binding: GWBinding, negative: bool = false) -> bool
 	return true
 
 
-## Removes the binding at the given slot index.
-func remove_binding(index: int) -> void:
-	if index < 0 or index >= bindings.size():
+## Removes the binding at the given slot index; later slots move up one.
+## With negative = true it removes from the negative side of an AXIS action.
+func remove_binding(index: int, negative: bool = false) -> void:
+	var list := negative_bindings if negative else bindings
+	if index < 0 or index >= list.size():
 		return
-	bindings.remove_at(index)
+	list.remove_at(index)
 	binding_removed.emit(index)
 
 
@@ -165,6 +182,20 @@ func conflicts_with_event(event: InputEvent) -> bool:
 	return false
 
 
+# --- Maps ---
+
+## True if this action can be in use at the same time as `other`: they share a
+## map, or either one belongs to no map. Only such actions conflict when they
+## use the same input.
+func shares_map_with(other: GWAction) -> bool:
+	if maps.is_empty() or other.maps.is_empty():
+		return true
+	for m in maps:
+		if other.maps.has(m):
+			return true
+	return false
+
+
 # --- Deep clone ---
 
 ## Creates an independent deep copy of this action, including all bindings.
@@ -180,6 +211,10 @@ func duplicate_full() -> GWAction:
 	copy.positive_name = positive_name
 	copy.negative_name = negative_name
 	copy.allow_rebind = allow_rebind
+	copy.maps = maps.duplicate()
+	copy.behaviors = behaviors
+	copy.hold_time = hold_time
+	copy.double_tap_time = double_tap_time
 	for b in bindings:
 		copy.bindings.append(b.duplicate() as GWBinding)
 	for b in negative_bindings:

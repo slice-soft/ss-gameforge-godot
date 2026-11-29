@@ -12,6 +12,9 @@ signal bubble_resized(size: Vector2)
 ## Emitted for each character revealed while a line types (not when a skip
 ## completes it). Use it for your own effects: mouth flaps, custom sounds.
 signal character_typed(character: String)
+## Emitted when typing reaches an [emit=name] tag in a line. Skipping a line
+## emits the tags it had not reached yet, in order, so game state never misses one.
+signal dialogue_event(event_name: String)
 
 ## How the box is laid out.
 enum Layout {
@@ -52,19 +55,50 @@ enum InputMode {
 ## Audio bus the speakers' voice blips play on.
 @export var voice_bus: StringName = &"Master"
 
+## Optional: called with each line after translation and before the inline tags
+## are read; returns the text to show. Use it for your own markup, e.g. a
+## transliterator that turns [myscript]...[/myscript] into a custom font.
+var text_processor: Callable
+
+## Optional: your own scene for the box, used instead of the built-in one. Its
+## root is the box (a Container, so it sizes to its content) and it must have a
+## RichTextLabel named DialogueText; a Label named SpeakerName and a TextureRect
+## named Portrait are optional, and so is a node named PortraitFrame, shown only
+## when there is a portrait. The scene keeps its own look: dialogue_theme
+## then only places the box (position_margin, bubble_max_width). Set it before
+## the view enters the tree.
+@export var box_scene: PackedScene
+
 const _GROUP := &"ss_gameforge_dialogue_views"
+## Pause of a [wait] tag written without a value, in seconds.
+const DEFAULT_WAIT := 0.5
+# Inline tags: [wait], [wait=s], [speed=x], [/speed], [emit=name].
+const _TAG_PATTERN := "\\[(?:(wait|speed|emit)(?:=([^\\]]*))?|(/speed))\\]"
+# Stand in for a tag while Godot parses the BBCode, to learn where it falls:
+# Unicode noncharacters, never used by text or fonts (unlike the Private Use
+# Area, where custom scripts live). The first one absent from the line is used.
+const _MARK_FIRST := 0xFDD0
+const _MARK_LAST := 0xFDEF
 static var _hidden_by_code := false
 static var _hidden_by_hold := false
 
 enum _State { IDLE, WAITING, OPENING, TYPING, HOLDING, CLOSING }
 
-@onready var _box: PanelContainer = $DialogueBox
-@onready var _margin: MarginContainer = $DialogueBox/Margin
-@onready var _content: HBoxContainer = $DialogueBox/Margin/Content
-@onready var _portrait: TextureRect = $DialogueBox/Margin/Content/Portrait
-@onready var _name_label: Label = $DialogueBox/Margin/Content/Column/SpeakerName
-@onready var _label: RichTextLabel = $DialogueBox/Margin/Content/Column/DialogueText
 @onready var _timer: Timer = $Timer
+# The box and its parts. A custom box_scene may lack the name and portrait
+# (null), and has no _margin or _content of ours.
+var _box: Control
+var _margin: MarginContainer
+var _content: HBoxContainer
+var _portrait: TextureRect
+var _name_label: Label
+var _label: RichTextLabel
+# Optional node of a custom box shown and hidden with the portrait.
+var _portrait_frame: CanvasItem
+var _custom_box := false
+# Name colour a custom box's scene sets itself (null = none), restored when a
+# speaker without name_color follows one with it.
+var _scene_name_color: Variant = null
 
 var _resource: DialogueResource
 var _idx: int = 0
@@ -81,9 +115,20 @@ var _voice: AudioStreamPlayer
 # Revealed characters of the current line, and how many counted for the voice.
 var _revealed: int = 0
 var _voiced: int = 0
+# Inline tags of the current line: {"at": visible index, "kind": "wait" |
+# "speed" | "emit", "value"}, in order.
+var _marks: Array[Dictionary] = []
+# Emit tags of the current line not reached yet.
+var _pending_events: PackedStringArray = []
+static var _tag_regex: RegEx
+# Last line given to _parse_tags and its text without tags, so laying out the
+# same line twice (open, then show) parses and warns once.
+var _parsed_from: String = ""
+var _parsed_clean: String = ""
 
 
 func _ready() -> void:
+	_build_box()
 	_label.bbcode_enabled = true
 	_label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	_clear_current_line()
@@ -134,6 +179,12 @@ func stop() -> void:
 	_finish_dialogue()
 
 
+## The box on screen: the built-in one or your box_scene's root. Use it to
+## reach your own nodes in a custom box.
+func get_box() -> Control:
+	return _box
+
+
 ## True from play() until dialogue_finished.
 func is_playing() -> bool:
 	return _state != _State.IDLE
@@ -153,6 +204,7 @@ func back() -> bool:
 		_current_tween.kill()
 		_current_tween = null
 	_timer.stop()
+	_pending_events.clear()
 	_idx -= 1
 	_set_line(_idx)
 	_state = _State.TYPING
@@ -203,6 +255,7 @@ func skip() -> bool:
 			if _current_tween != null:
 				_current_tween.kill()
 				_current_tween = null
+			_flush_events()
 			_on_line_typed()
 			return true
 		_State.HOLDING:
@@ -220,6 +273,58 @@ func skip() -> bool:
 func apply_theme() -> void:
 	var t := dialogue_theme if dialogue_theme != null else _default_theme()
 	_theme = t
+	if not _custom_box:
+		_style_box(t)
+	_apply_speaker()
+
+	if layout == Layout.SCREEN:
+		# Full width minus the margins, bottom edge position_margin.y above the
+		# view's bottom; the box grows upward to fit its text.
+		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label.custom_minimum_size.x = 0.0
+		_place_screen_box()
+	else:
+		# Free-sized box; _place_bubble() keeps its bottom-centre on the origin.
+		_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_fit_bubble()
+
+
+# Finds the box parts, swapping in box_scene when there is one.
+func _build_box() -> void:
+	_box = $DialogueBox
+	if box_scene != null:
+		var node := box_scene.instantiate()
+		var custom := node as Control
+		var text: RichTextLabel = null
+		if custom != null:
+			text = custom.find_child("DialogueText", true, false) as RichTextLabel
+		if text == null:
+			push_error("DialogueView: box_scene needs a Control root with a RichTextLabel named DialogueText; using the built-in box.")
+			node.free()
+		else:
+			remove_child(_box)
+			_box.free()
+			custom.name = "DialogueBox"
+			add_child(custom)
+			move_child(custom, 0)
+			_box = custom
+			_custom_box = true
+			_label = text
+			_name_label = custom.find_child("SpeakerName", true, false) as Label
+			if _name_label != null and _name_label.has_theme_color_override("font_color"):
+				_scene_name_color = _name_label.get_theme_color("font_color")
+			_portrait = custom.find_child("Portrait", true, false) as TextureRect
+			_portrait_frame = custom.find_child("PortraitFrame", true, false) as CanvasItem
+			return
+	_margin = $DialogueBox/Margin
+	_content = $DialogueBox/Margin/Content
+	_portrait = $DialogueBox/Margin/Content/Portrait
+	_name_label = $DialogueBox/Margin/Content/Column/SpeakerName
+	_label = $DialogueBox/Margin/Content/Column/DialogueText
+
+
+# Built-in box only: background, padding, fonts and portrait size from the theme.
+func _style_box(t: DialogueTheme) -> void:
 
 	var style: StyleBox
 	if t.background_texture != null:
@@ -255,22 +360,6 @@ func apply_theme() -> void:
 		_label.remove_theme_font_override("normal_font")
 		_name_label.remove_theme_font_override("font")
 	_portrait.custom_minimum_size = t.portrait_size
-	_apply_speaker()
-
-	if layout == Layout.SCREEN:
-		# Full width minus the margins, bottom edge position_margin.y above the
-		# view's bottom; the box grows upward to fit its text.
-		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_label.custom_minimum_size.x = 0.0
-		_box.set_anchor_and_offset(SIDE_LEFT, 0.0, t.position_margin.x)
-		_box.set_anchor_and_offset(SIDE_RIGHT, 1.0, -t.position_margin.x)
-		_box.set_anchor_and_offset(SIDE_TOP, 1.0, -t.position_margin.y)
-		_box.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -t.position_margin.y)
-		_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	else:
-		# Free-sized box; _place_bubble() keeps its bottom-centre on the origin.
-		_box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		_fit_bubble()
 
 
 func _start_dialogue() -> void:
@@ -295,7 +384,10 @@ func _start_dialogue() -> void:
 func _line_text(index: int) -> String:
 	var key := _resource.dialogues[index]
 	var line := tr(key) if _resource.use_translation else key
-	return line.replace("\\n", "\n")
+	line = line.replace("\\n", "\n")
+	if text_processor.is_valid():
+		line = String(text_processor.call(line))
+	return line
 
 
 func _show_line() -> void:
@@ -307,18 +399,62 @@ func _show_line() -> void:
 	_state = _State.TYPING
 	if _idx > _recorded_upto:
 		_recorded_upto = _idx
-		history.add(_current_line, _resource, _idx, _speaker, _name_label.text if _name_label.visible else "")
+		history.add(_current_line, _resource, _idx, _speaker, _speaker_name())
 	line_changed.emit(_idx)
 
-	var duration := maxf(0.01, _resource.text_speed * float(_current_line_visible_length))
 	_revealed = 0
 	_voiced = 0
-	_current_tween = create_tween()
-	_current_tween.tween_method(_reveal, 0.0, float(_current_line_visible_length), duration)
+	_pending_events.clear()
+	for mark in _marks:
+		if mark["kind"] == "emit":
+			_pending_events.append(mark["value"])
+	_current_tween = _build_typing_tween()
 	_current_tween.finished.connect(func():
 		_current_tween = null
 		_on_line_typed()
 	)
+
+
+# Types the line segment by segment: each tag splits it, and changes the
+# speed, pauses or emits its event when typing reaches it.
+func _build_typing_tween() -> Tween:
+	var tween := create_tween()
+	var at := 0
+	var speed := 1.0
+	var steps := 0
+	for mark in _marks + [{"at": _current_line_visible_length, "kind": "end", "value": null}]:
+		var to: int = mark["at"]
+		if to > at:
+			tween.tween_method(_reveal, float(at), float(to), _resource.text_speed * float(to - at) / speed)
+			steps += 1
+			at = to
+		match mark["kind"]:
+			"speed":
+				speed = mark["value"]
+			"wait":
+				tween.tween_interval(mark["value"])
+				steps += 1
+			"emit":
+				tween.tween_callback(_emit_next_event)
+				steps += 1
+	if steps == 0:
+		# An empty line still takes a moment, like before tags existed.
+		tween.tween_interval(0.01)
+	return tween
+
+
+func _emit_next_event() -> void:
+	if _pending_events.is_empty():
+		return
+	var event_name := _pending_events[0]
+	_pending_events.remove_at(0)
+	dialogue_event.emit(event_name)
+
+
+# Emits the events of a skipped line that typing had not reached.
+func _flush_events() -> void:
+	while not _pending_events.is_empty():
+		_emit_next_event()
 
 
 # Tween step: reveals up to `amount` characters, signalling each new one.
@@ -374,6 +510,7 @@ func _finish_dialogue() -> void:
 	if _current_tween != null:
 		_current_tween.kill()
 		_current_tween = null
+	_pending_events.clear()
 	_animate_box(
 		Vector2.ZERO,
 		_resource.close_time,
@@ -471,22 +608,118 @@ func _animate_box(
 func _set_line(index: int) -> void:
 	_speaker = _resource.get_speaker(index)
 	_apply_speaker()
-	_set_current_line(_line_text(index))
+	_set_current_line(_parse_tags(_line_text(index)))
 
 
 # Shows the current speaker's name and portrait, or hides them.
 func _apply_speaker() -> void:
-	var shown_name := ""
-	if _speaker != null and _speaker.display_name != "":
-		shown_name = tr(_speaker.display_name) if _resource != null and _resource.use_translation else _speaker.display_name
-	_name_label.text = shown_name
-	_name_label.visible = shown_name != ""
-	var color := _theme.name_color if _theme != null else Color.WHITE
-	if _speaker != null and _speaker.name_color.a > 0.0:
-		color = _speaker.name_color
-	_name_label.add_theme_color_override("font_color", color)
-	_portrait.texture = _speaker.portrait if _speaker != null else null
-	_portrait.visible = _portrait.texture != null
+	var shown_name := _speaker_name()
+	if _name_label != null:
+		_name_label.text = shown_name
+		_name_label.visible = shown_name != ""
+		if _speaker != null and _speaker.name_color.a > 0.0:
+			_name_label.add_theme_color_override("font_color", _speaker.name_color)
+		elif _custom_box:
+			# A custom box keeps the colour its scene gives the name.
+			if _scene_name_color != null:
+				_name_label.add_theme_color_override("font_color", _scene_name_color)
+			else:
+				_name_label.remove_theme_color_override("font_color")
+		else:
+			_name_label.add_theme_color_override("font_color", _theme.name_color if _theme != null else Color.WHITE)
+	if _portrait != null:
+		_portrait.texture = _speaker.portrait if _speaker != null else null
+		_portrait.visible = _portrait.texture != null
+	if _portrait_frame != null:
+		_portrait_frame.visible = _speaker != null and _speaker.portrait != null
+
+
+# The current speaker's name as displayed (translated), or "".
+func _speaker_name() -> String:
+	if _speaker == null or _speaker.display_name == "":
+		return ""
+	if _resource != null and _resource.use_translation:
+		return tr(_speaker.display_name)
+	return _speaker.display_name
+
+
+# Takes the inline tags out of `line` into _marks and returns the text to show.
+# Each tag's position is counted on the text as Godot parses it, so BBCode
+# around it never shifts it.
+func _parse_tags(line: String) -> String:
+	if line == _parsed_from:
+		return _parsed_clean
+	_parsed_from = line
+	_parsed_clean = _strip_tags(line)
+	return _parsed_clean
+
+
+func _strip_tags(line: String) -> String:
+	_marks.clear()
+	if _tag_regex == null:
+		_tag_regex = RegEx.create_from_string(_TAG_PATTERN)
+	var found := _tag_regex.search_all(line)
+	if found.is_empty():
+		return line
+	var mark := _free_mark(line)
+	if mark == "":
+		push_warning("DialogueView: inline tags ignored, the line uses every marker character.")
+		return line
+	var marked := ""
+	var clean := ""
+	var from := 0
+	var kinds: Array[Dictionary] = []
+	for m in found:
+		var piece := line.substr(from, m.get_start() - from)
+		marked += piece + mark
+		clean += piece
+		from = m.get_end()
+		kinds.append(_tag_mark(m))
+	marked += line.substr(from)
+	clean += line.substr(from)
+	_label.text = marked
+	var parsed := _label.get_parsed_text()
+	var n := 0
+	var seen := 0
+	for i in parsed.length():
+		if parsed[i] == mark:
+			if not kinds[n].is_empty():
+				var tag := kinds[n]
+				tag["at"] = i - seen
+				_marks.append(tag)
+			n += 1
+			seen += 1
+	return clean
+
+
+static func _free_mark(line: String) -> String:
+	for code in range(_MARK_FIRST, _MARK_LAST + 1):
+		var c := char(code)
+		if not line.contains(c):
+			return c
+	return ""
+
+
+# What a matched tag does; empty for one with an unusable value.
+static func _tag_mark(m: RegExMatch) -> Dictionary:
+	if m.get_string(3) != "":
+		return {"kind": "speed", "value": 1.0}
+	var kind := m.get_string(1)
+	var value := m.get_string(2).strip_edges()
+	match kind:
+		"wait":
+			if value == "":
+				return {"kind": "wait", "value": DEFAULT_WAIT}
+			if value.is_valid_float() and value.to_float() >= 0.0:
+				return {"kind": "wait", "value": value.to_float()}
+		"speed":
+			if value.is_valid_float() and value.to_float() > 0.0:
+				return {"kind": "speed", "value": value.to_float()}
+		"emit":
+			if value != "":
+				return {"kind": "emit", "value": value}
+	push_warning("DialogueView: ignored inline tag '%s'." % m.get_string())
+	return {}
 
 
 func _set_current_line(line: String) -> void:
@@ -496,6 +729,24 @@ func _set_current_line(line: String) -> void:
 	_label.visible_characters = 0
 	if layout == Layout.BUBBLE:
 		_fit_bubble()
+	else:
+		_place_screen_box()
+
+
+# SCREEN: full width minus the margins, bottom edge position_margin.y above the
+# view's bottom, as tall as its content. Set again for every line: content that
+# changed while the box was hidden (it is cleared on close) leaves Godot's
+# cached minimum size stale, and the box would keep an empty box's height.
+func _place_screen_box() -> void:
+	if _theme == null:
+		return
+	var m := _theme.position_margin
+	_box.set_anchor_and_offset(SIDE_LEFT, 0.0, m.x)
+	_box.set_anchor_and_offset(SIDE_RIGHT, 1.0, -m.x)
+	_box.set_anchor_and_offset(SIDE_TOP, 1.0, -m.y)
+	_box.set_anchor_and_offset(SIDE_BOTTOM, 1.0, -m.y)
+	_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_box.update_minimum_size()
 
 
 # BUBBLE: one line as wide as its text, wrapping at bubble_max_width.
@@ -505,6 +756,9 @@ func _fit_bubble() -> void:
 	var font := _label.get_theme_font("normal_font")
 	var font_size := _label.get_theme_font_size("normal_font_size")
 	var text_width := font.get_multiline_string_size(_label.get_parsed_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	if _custom_box:
+		_fit_custom_bubble(ceilf(text_width))
+		return
 	var style := _box.get_theme_stylebox("panel")
 	var chrome := _theme.padding.x * 2.0 + style.get_margin(SIDE_LEFT) + style.get_margin(SIDE_RIGHT)
 	if _portrait.visible:
@@ -524,6 +778,21 @@ func _fit_bubble() -> void:
 	# The wrapped label only knows its height once it has its new width, which
 	# happens on the next layout pass; shrink the box again then, or it keeps the
 	# height measured at the old, narrower width.
+	_shrink_bubble.call_deferred()
+
+
+# A custom box's frame is unknown: lay the text out on one line, measure how
+# much wider the whole box is, and wrap the text if that passes the limit.
+func _fit_custom_bubble(text_width: float) -> void:
+	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_label.custom_minimum_size.x = text_width
+	var chrome := _box.get_combined_minimum_size().x - text_width
+	var room := maxf(_theme.bubble_max_width - chrome, 1.0)
+	if text_width > room:
+		_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label.custom_minimum_size.x = room
+	_box.reset_size()
+	_place_bubble()
 	_shrink_bubble.call_deferred()
 
 
@@ -552,6 +821,10 @@ func _pivot() -> Vector2:
 func _clear_current_line() -> void:
 	_speaker = null
 	_apply_speaker()
+	_marks.clear()
+	_pending_events.clear()
+	_parsed_from = ""
+	_parsed_clean = ""
 	_current_line = ""
 	_current_line_visible_length = 0
 	_label.text = ""
