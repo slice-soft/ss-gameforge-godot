@@ -50,6 +50,18 @@ var _rebind_ctx: Dictionary = {}
 ## reconnect. { device_id: player_id }
 var _pad_owner_on_disconnect: Dictionary = {}
 
+## When true, pad face buttons follow the printed letter, not the position:
+## "X" is the button labeled X on any pad. Only Nintendo pads change (A/B and
+## X/Y swap). Off by default. Names and glyphs follow the same rule.
+var use_button_labels: bool:
+	get: return GWBinding.use_button_labels
+	set(value):
+		if value == GWBinding.use_button_labels:
+			return
+		GWBinding.use_button_labels = value
+		for p in players.values():
+			(p as GWPlayer).clear_input_state()
+
 
 # --- Lifecycle ---
 
@@ -87,6 +99,7 @@ func load_config(config: GWConfig) -> void:
 	for player_id in players.keys():
 		remove_player(player_id)
 	_action_templates.clear()
+	use_button_labels = config.use_button_labels
 
 	for action_cfg in config.actions:
 		var a: GWAction
@@ -603,12 +616,14 @@ func _scan_devices() -> void:
 	devices[-1] = GWDevice.create_keyboard_mouse()
 	for idx in Input.get_connected_joypads():
 		devices[idx] = GWDevice.create_gamepad(idx)
+		GWBinding.set_pad_family(idx, devices[idx].pad_family)
 
 
 func _on_joy_connection_changed(device_id: int, connected: bool) -> void:
 	if connected:
 		var d := GWDevice.create_gamepad(device_id)
 		devices[device_id] = d
+		GWBinding.set_pad_family(device_id, d.pad_family)
 		# Hand the pad back to whoever owned it before it dropped.
 		var owner_id: int = _pad_owner_on_disconnect.get(device_id, -1)
 		_pad_owner_on_disconnect.erase(device_id)
@@ -734,7 +749,7 @@ func _process_rebind_input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton:
 		var ev := event as InputEventJoypadButton
 		if ev.is_pressed():
-			new_binding = GWBinding.from_joy_button(ev.button_index)
+			new_binding = GWBinding.from_joy_button(GWBinding.label_button(ev.button_index, ev.device))
 	elif event is InputEventJoypadMotion:
 		var ev := event as InputEventJoypadMotion
 		if absf(ev.axis_value) > 0.5:

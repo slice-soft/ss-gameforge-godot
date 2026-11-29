@@ -34,6 +34,7 @@ template or the other players.
 - `define_axis(name, display_name, positive, negative, category, max_bindings, positive_name, negative_name, maps)` registers an axis template.
 - `set_map_enabled(map, enabled, player_id)` / `enable_only_maps(maps, player_id)` switch input contexts (Gameplay, UI, Vehicle).
 - `is_action_long_pressed()`, `is_action_tapped()`, `is_action_double_tapped()`, `get_action_hold_time()`, `is_action_held_for()` read hold and tap behaviors.
+- `use_button_labels = true` reads pad face buttons by printed letter instead of position (Nintendo pads swap A/B and X/Y).
 - `create_player(player_id, player_name)` clones the templates into a new player.
 - `is_action_pressed(name, player_id)`, `is_action_just_pressed(name, event, player_id)`,
   `is_action_just_released(name, event, player_id)`, `get_action_strength(name, player_id)`.
@@ -502,6 +503,27 @@ Without a family it is unchanged (`Pad A`):
 
 Switch names follow the button's **position**: Godot's `JOY_BUTTON_A` is the
 bottom button, which Nintendo labels B.
+
+### Position or printed letter: `use_button_labels`
+
+By default pad buttons are read by **position**, like SDL, Steam and most
+games: `JOY_BUTTON_X` is the left face button on every pad, and on a Nintendo
+pad it is named `Pad Y` because that is what is printed there.
+
+Turn on `use_button_labels` to read them by the **printed letter** instead: a
+`JOY_BUTTON_X` binding then fires with the button labeled X on any pad. Only
+Nintendo-family pads change (A/B and X/Y swap); names, glyphs and rebinding
+follow the same rule.
+
+```gdscript
+GWInputManager.i.use_button_labels = true
+# or in the resource: GWConfig.use_button_labels = true
+```
+
+| `JOY_BUTTON_X` on a Nintendo pad | Button that fires | Name |
+|---|---|---|
+| `use_button_labels = false` (default) | left (printed Y) | `Pad Y` |
+| `use_button_labels = true` | top (printed X) | `Pad X` |
 
 ### Glyph textures: `GWGlyphSet`
 
