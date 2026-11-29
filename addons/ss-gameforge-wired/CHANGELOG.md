@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.1.0](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.0.0...ss-gameforge-wired-v2.1.0) (2026-11-29)
+
+
+### Features
+
+* **wired:** action maps per context ([#82](https://github.com/slice-soft/ss-gameforge-godot/issues/82)) ([#114](https://github.com/slice-soft/ss-gameforge-godot/issues/114)) ([cf516bf](https://github.com/slice-soft/ss-gameforge-godot/commit/cf516bf3f39cc8a4c07df9591582b5b06349918e))
+* **wired:** edit default bindings in the editor panel ([#81](https://github.com/slice-soft/ss-gameforge-godot/issues/81)) ([#119](https://github.com/slice-soft/ss-gameforge-godot/issues/119)) ([bf53534](https://github.com/slice-soft/ss-gameforge-godot/commit/bf53534ba9dc2ba6e1bb6a5eb419ce3a68d9db8d))
+* **wired:** hold and double tap behaviors ([#116](https://github.com/slice-soft/ss-gameforge-godot/issues/116)) ([#117](https://github.com/slice-soft/ss-gameforge-godot/issues/117)) ([1a28cd2](https://github.com/slice-soft/ss-gameforge-godot/commit/1a28cd2b88e7c26d3127112e323abbf3fb4f569b))
+* **wired:** pad families, active device and button glyphs ([#83](https://github.com/slice-soft/ss-gameforge-godot/issues/83)) ([#102](https://github.com/slice-soft/ss-gameforge-godot/issues/102)) ([1a30e71](https://github.com/slice-soft/ss-gameforge-godot/commit/1a30e710eddd243cfefae711a939c0311951bf28))
+* **wired:** ready-made rebind menu ([#84](https://github.com/slice-soft/ss-gameforge-godot/issues/84)) ([472be5d](https://github.com/slice-soft/ss-gameforge-godot/commit/472be5dac1c7cf0b56e6755b7e3744a4755bbacd))
+
+
+### Bug Fixes
+
+* **wired:** rebind menu conflict policies, swap by default, same-action clashes ([#100](https://github.com/slice-soft/ss-gameforge-godot/issues/100)) ([#101](https://github.com/slice-soft/ss-gameforge-godot/issues/101)) ([a045e2b](https://github.com/slice-soft/ss-gameforge-godot/commit/a045e2b85814c4a5bab90d9b85af517295b786d9))
+
 ## [2.0.0](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v1.1.0...ss-gameforge-wired-v2.0.0) (2026-11-28)
 
 
