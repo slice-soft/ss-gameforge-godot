@@ -1,3 +1,4 @@
+@tool
 ## Project-level configuration resource for GodotWired.
 ## Create and edit this via the GodotWired editor panel,
 ## then load it at runtime with GWInputManager.i.load_config(config).

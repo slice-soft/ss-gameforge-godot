@@ -453,6 +453,30 @@ func _enter_tree() -> void:
 > `load_config()` limpia todas las plantillas **y jugadores** existentes antes de
 > aplicar la configuración. Llámalo durante el arranque, no a mitad de partida.
 
+### Bindings por defecto en el panel
+
+Selecciona una acción y debajo de sus propiedades aparece la lista **Default
+Bindings** (dos listas, positiva y negativa, en un eje):
+
+| Control | Qué hace |
+|---|---|
+| **+ Capture** | Escucha la siguiente tecla, botón del mouse o entrada del mando y la agrega. Esc cancela. |
+| **+ Pad** | Elige un botón del mando o una dirección de stick/gatillo de una lista, sin mando conectado. |
+| **Capture** en una fila | Reemplaza ese binding con la siguiente entrada (un stick conserva su zona muerta). |
+| **✕** | Quita el binding. |
+| **Deadzone** | Solo ejes del mando: los valores por debajo leen 0. |
+
+Cada fila muestra el tipo de dispositivo, y su tooltip cómo imprimen esa entrada
+los mandos Xbox, PlayStation y Nintendo. **Max Bindings** limita cada lista (0 =
+sin límite), la misma entrada nunca se agrega dos veces, y un aviso lista las
+entradas que ya usa otra acción que comparte un mapa. **Behaviors**, **Hold
+Time** y **Double Tap Time** configuran mantener, toque y doble toque; **Pad
+Buttons** configura `use_button_labels`. Todo se escribe en el `GWConfig` al
+presionar **Save Config**.
+
+Los bindings de mando capturados aquí leen cualquier mando del jugador, por
+posición, igual que `from_joy_button()` en código.
+
 ## Uso: familias de mando e íconos de botones
 
 Wired sabe qué tipo de mando tiene un jugador y qué dispositivo está usando en

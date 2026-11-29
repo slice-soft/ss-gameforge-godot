@@ -736,25 +736,9 @@ func _process_rebind_input(event: InputEvent) -> void:
 	# Build the new binding from the first valid event. Pad bindings are stored
 	# with device_id = -1 ("any pad this player owns") so they survive
 	# reconnects and other machines.
-	var new_binding: GWBinding = null
-
-	if event is InputEventKey:
-		var ev := event as InputEventKey
-		if ev.is_pressed() and not ev.is_echo():
-			new_binding = GWBinding.from_key(ev.physical_keycode if ev.physical_keycode != KEY_NONE else ev.keycode)
-	elif event is InputEventMouseButton:
-		var ev := event as InputEventMouseButton
-		if ev.is_pressed():
-			new_binding = GWBinding.from_mouse_button(ev.button_index)
-	elif event is InputEventJoypadButton:
-		var ev := event as InputEventJoypadButton
-		if ev.is_pressed():
-			new_binding = GWBinding.from_joy_button(GWBinding.label_button(ev.button_index, ev.device))
-	elif event is InputEventJoypadMotion:
-		var ev := event as InputEventJoypadMotion
-		if absf(ev.axis_value) > 0.5:
-			var dir := 1.0 if ev.axis_value > 0.0 else -1.0
-			new_binding = GWBinding.from_joy_axis(ev.axis, dir)
+	var new_binding := GWBinding.from_event(event)
+	if new_binding != null and new_binding.type == GWBinding.BindingType.JOY_BUTTON:
+		new_binding.joy_button = GWBinding.label_button(new_binding.joy_button, (event as InputEventJoypadButton).device)
 
 	if new_binding == null:
 		return

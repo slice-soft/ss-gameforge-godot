@@ -442,6 +442,30 @@ func _enter_tree() -> void:
 > `load_config()` clears every existing template **and player** before applying
 > the config. Call it during startup, not mid-game.
 
+### Default bindings in the panel
+
+Select an action and its **Default Bindings** list appears under the
+properties (two lists, positive and negative, for an axis):
+
+| Control | What it does |
+|---|---|
+| **+ Capture** | Listens for the next key, mouse button or pad input and adds it. Esc cancels. |
+| **+ Pad** | Picks a pad button or stick/trigger direction from a list, no pad needed. |
+| **Capture** on a row | Replaces that binding with the next input (a stick keeps its deadzone). |
+| **✕** | Removes the binding. |
+| **Deadzone** | Pad axes only: values below it read as 0. |
+
+Each row shows the device type, and its tooltip how Xbox, PlayStation and
+Nintendo pads print that input. **Max Bindings** caps each list (0 =
+unlimited), the same input is never added twice, and a warning lists inputs
+that another action sharing a map already uses. **Behaviors**, **Hold Time**
+and **Double Tap Time** set hold, tap and double tap; **Pad Buttons** sets
+`use_button_labels`. Everything is written to the `GWConfig` when you press
+**Save Config**.
+
+Pad bindings captured here read any pad the player owns, by position, like
+`from_joy_button()` in code.
+
 ## Usage: pad families and button glyphs
 
 Wired tells which kind of pad a player holds and which device they are using
