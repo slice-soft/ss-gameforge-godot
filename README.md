@@ -103,6 +103,25 @@ Every addon has a reference page in both languages:
 
 ## Getting Started
 
+### With addonkit (recommended)
+
+[addonkit](https://github.com/slice-soft/ss-godot-addonkit) installs gameforge addons from
+GitHub together with the addons they depend on, and records the exact versions in a lockfile.
+Install addonkit ([Godot Asset Store](https://store.godotengine.org/asset/slice-soft/addonkit/)
+or its GitHub release), enable it, then use **Add** in its **Addons** dock with source
+`github:slice-soft/ss-gameforge-godot`, or list the addons in `res://addonkit.cfg`:
+
+```ini
+[dependencies]
+
+ss-gameforge-toast={"source": "github:slice-soft/ss-gameforge-godot", "version": "^1.2.0"}
+```
+
+`ss-gameforge-singleton` comes along automatically: Toast, Wired and Event Bus declare it in
+the `[dependencies]` section of their `plugin.cfg`.
+
+### By hand
+
 1. Copy the addon from this repository into your Godot project under `res://addons/`.
 2. Enable the plugin from `Project Settings -> Plugins`.
 3. Install the required autoloads from the plugin panel if the module needs them.
