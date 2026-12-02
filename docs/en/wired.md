@@ -314,6 +314,20 @@ rebinds only with keys and mouse buttons. A player who has not pressed anything
 yet can use any device they own. Escape always cancels. Set
 `GWInputManager.i.rebind_from_active_device = false` to accept any owned device.
 
+To fix the device type yourself, pass it as the fifth argument:
+
+```gdscript
+# Wait for a pad button even if the player opened this with the mouse.
+GWInputManager.i.start_rebind_listen(0, "jump", 1, false, GWInputManager.RebindDevice.GAMEPAD)
+```
+
+| `RebindDevice` | Listens to |
+|---|---|
+| `ACTIVE` (default) | The device in use when the listen starts. |
+| `KEYBOARD_MOUSE` | Keys and mouse buttons only. |
+| `GAMEPAD` | Any pad the player owns, never the keyboard or the mouse. |
+| `ANY` | Any device the player owns. |
+
 Captured gamepad bindings are stored with `device_id = -1`, meaning "any pad
 this player owns", so they keep working after a reconnect or on another machine.
 
@@ -367,7 +381,8 @@ slot of an action (bindings fill in order) and hides actions with
 | Property | Default | Does |
 |---|---|---|
 | `player_id` | `0` | Whose bindings are shown. Changing it rebuilds the list. |
-| `slots` | `2` | Slot columns. An action with a lower `max_bindings` shows fewer. |
+| `slots` | `2` | Slot columns. An action with a lower `max_bindings` shows fewer. Ignored with `slot_devices`. |
+| `slot_devices` | empty | One column per device type, e.g. `[KEYBOARD_MOUSE, GAMEPAD]` (see below). |
 | `categories` | all | Only these categories, in this order. |
 | `maps` | all | Only actions in these action maps (actions with no map always show). |
 | `conflict_policy` | `SWAP` | What happens when the new input is already bound (see below). |
@@ -400,8 +415,42 @@ when `REJECT` refuses) and `conflict_detected(action_name, conflicting_actions)`
 
 The menu ships with a small default `Theme`. Replace the root's `theme` with
 your own to restyle it. Besides the stock types it uses the type variations
-`GWRebindCategory` and `GWRebindAction` (Labels), `GWRebindSlot` (Buttons) and
-`GWRebindStatus` (the prompt and conflict line).
+`GWRebindCategory`, `GWRebindAction` and `GWRebindColumn` (Labels),
+`GWRebindSlot` (Buttons) and `GWRebindStatus` (the prompt and conflict line).
+
+### A column per device: `slot_devices`
+
+Most games split the controls screen into a keyboard column and a gamepad
+column. Set `slot_devices` and each column takes one device type:
+
+```gdscript
+menu.slot_devices = [GWInputManager.RebindDevice.KEYBOARD_MOUSE, GWInputManager.RebindDevice.GAMEPAD]
+```
+
+```
+Action     Keyboard / Mouse    Gamepad
+Jump       [ Space ]           [ ✕ ]
+Dash       [ K ]               [ ○ ]
+```
+
+- A column shows the first binding of its type, **wherever it sits in the
+  action's list**. A saved profile with a pad button first and a key second
+  still shows each one in its own column. Two columns of the same type show the
+  first and second binding of that type.
+- A column **only listens to its type**, however the slot was opened. Clicking
+  the gamepad column with the mouse still waits for a pad button.
+- An empty column appends a new binding. If the action is already at
+  `max_bindings`, the column is disabled.
+- `SWAP` and `REJECT` work as usual. A key can never clash with a pad button,
+  so a swap always stays within the column.
+- Headers come from `keyboard_mouse_text` and `gamepad_text`, and go through
+  `tr()`. An `ANY` or `ACTIVE` entry makes a column that takes whatever binding
+  is left, with `any_device_text` as its header.
+- The gamepad column uses the icons of the player's pad family, even while the
+  player is on the keyboard.
+
+Without `slot_devices`, the menu keeps the classic layout: column *i* is the
+action's binding *i*.
 
 For local co-op, show one menu per player with a different `player_id`: each
 captures only from its own player's devices.

@@ -9,7 +9,11 @@ class_name GWRebindMenu extends PanelContainer
 ##
 ## Style it with a regular Godot Theme. Besides the stock types it uses the
 ## type variations GWRebindCategory (Label), GWRebindAction (Label),
-## GWRebindSlot (Button) and GWRebindStatus (Label).
+## GWRebindColumn (Label), GWRebindSlot (Button) and GWRebindStatus (Label).
+##
+## With slot_devices each column takes one device type, for the usual
+## "Keyboard / Mouse | Gamepad" layout: a column shows the bindings of its type
+## (wherever they sit in the action's list) and only listens to that type.
 
 ## The player clicked "Back" or pressed ui_cancel while not listening.
 signal closed
@@ -32,7 +36,17 @@ enum ConflictPolicy {
 		player_id = value
 		if is_node_ready():
 			refresh()
+## One column per entry, each fixed to a device type, e.g.
+## [KEYBOARD_MOUSE, GAMEPAD]. A column shows the bindings of its type wherever
+## they sit in the list, and only listens to that type, however the slot was
+## opened. Empty = the classic layout: `slots` columns by list position.
+@export var slot_devices: Array[GWInputManager.RebindDevice] = []:
+	set(value):
+		slot_devices = value
+		if is_node_ready():
+			refresh()
 ## Binding slots shown per row. An action with a lower max_bindings shows fewer.
+## Ignored when slot_devices is set.
 @export_range(1, 4) var slots: int = 2:
 	set(value):
 		slots = value
@@ -85,6 +99,10 @@ enum ConflictPolicy {
 @export var title_text: String = "Controls"
 @export var listening_text: String = "Press a key or button… (Esc to cancel)"
 @export var empty_slot_text: String = "—"
+## Column headers for slot_devices.
+@export var keyboard_mouse_text: String = "Keyboard / Mouse"
+@export var gamepad_text: String = "Gamepad"
+@export var any_device_text: String = ""
 ## ALLOW. %s = the clashing rows.
 @export var conflict_text: String = "Also used by: %s"
 ## SWAP. %s = the clashing rows.
@@ -100,7 +118,7 @@ enum ConflictPolicy {
 @onready var _reset: Button = %Reset
 @onready var _back: Button = %Back
 
-# slot Button -> {"action", "slot", "negative"}
+# slot Button -> {"action", "slot" (binding index), "negative", "column", "device"}
 var _slot_info: Dictionary = {}
 var _listening_button: Button
 var _previous: GWBinding
@@ -143,8 +161,10 @@ func refresh() -> void:
 		header.theme_type_variation = &"GWRebindCategory"
 		_list.add_child(header)
 		var grid := GridContainer.new()
-		grid.columns = 1 + slots
+		grid.columns = 1 + _column_count()
 		_list.add_child(grid)
+		if not slot_devices.is_empty():
+			_add_column_headers(grid)
 		for action: GWAction in groups[category]:
 			if action.action_type == GWAction.ActionType.AXIS:
 				_add_row(grid, action, false)
@@ -189,6 +209,52 @@ func _unhandled_input(event: InputEvent) -> void:
 		closed.emit()
 
 
+func _column_count() -> int:
+	return slots if slot_devices.is_empty() else slot_devices.size()
+
+
+func _add_column_headers(grid: GridContainer) -> void:
+	grid.add_child(Control.new())
+	for device in slot_devices:
+		var header := Label.new()
+		header.theme_type_variation = &"GWRebindColumn"
+		header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		header.text = tr({
+			GWInputManager.RebindDevice.KEYBOARD_MOUSE: keyboard_mouse_text,
+			GWInputManager.RebindDevice.GAMEPAD: gamepad_text,
+		}.get(device, any_device_text))
+		grid.add_child(header)
+
+
+# Binding index shown in each column (-1 = empty). Classic layout: column i is
+# index i. With slot_devices: typed columns take, in order, the bindings of
+# their type; ANY/ACTIVE columns take what is left.
+func _column_indices(list: Array[GWBinding]) -> Array[int]:
+	var out: Array[int] = []
+	if slot_devices.is_empty():
+		for i in slots:
+			out.append(i if i < list.size() else -1)
+		return out
+	out.resize(slot_devices.size())
+	out.fill(-1)
+	var taken := {}
+	for pass_typed in [true, false]:
+		for c in slot_devices.size():
+			var device: int = slot_devices[c]
+			var typed := device == GWInputManager.RebindDevice.KEYBOARD_MOUSE or device == GWInputManager.RebindDevice.GAMEPAD
+			if typed != pass_typed:
+				continue
+			for i in list.size():
+				if taken.has(i) or list[i] == null:
+					continue
+				if typed and list[i].is_gamepad() != (device == GWInputManager.RebindDevice.GAMEPAD):
+					continue
+				out[c] = i
+				taken[i] = true
+				break
+	return out
+
+
 func _add_row(grid: GridContainer, action: GWAction, negative: bool) -> void:
 	var label := Label.new()
 	label.text = _row_name(action, negative)
@@ -199,23 +265,33 @@ func _add_row(grid: GridContainer, action: GWAction, negative: bool) -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_PASS
 	grid.add_child(label)
 	var list := action.negative_bindings if negative else action.bindings
-	var usable := slots if action.max_bindings <= 0 else mini(slots, action.max_bindings)
-	for i in slots:
+	var columns := _column_count()
+	var typed := not slot_devices.is_empty()
+	var usable := columns if action.max_bindings <= 0 or typed else mini(columns, action.max_bindings)
+	var full := action.max_bindings > 0 and list.size() >= action.max_bindings
+	var indices := _column_indices(list)
+	for c in columns:
+		var index: int = indices[c]
 		var button := Button.new()
 		button.theme_type_variation = &"GWRebindSlot"
 		button.custom_minimum_size.x = 120
 		button.clip_text = true
-		if i >= usable:
+		if c >= usable:
 			button.visible = false
 			button.disabled = true
+		elif typed:
+			# An empty typed column appends, unless the action is already full.
+			button.disabled = not action.allow_rebind or (index < 0 and full)
 		else:
 			# A slot past the filled ones appends, so only the first empty one is usable.
-			button.disabled = not action.allow_rebind or i > list.size()
-		_dress_slot(button, list, i)
+			button.disabled = not action.allow_rebind or c > list.size()
+		_dress_slot(button, list, index if typed else c)
 		button.pressed.connect(_on_slot_pressed.bind(button))
 		button.gui_input.connect(_on_slot_gui_input.bind(button))
 		grid.add_child(button)
-		_slot_info[button] = {"action": action.action_name, "slot": i, "negative": negative}
+		var device: int = slot_devices[c] if typed else GWInputManager.RebindDevice.ACTIVE
+		var slot := (index if index >= 0 else list.size()) if typed else c
+		_slot_info[button] = {"action": action.action_name, "slot": slot, "negative": negative, "column": c, "device": device}
 
 
 func _row_name(action: GWAction, negative: bool) -> String:
@@ -231,7 +307,7 @@ func _row_name(action: GWAction, negative: bool) -> String:
 # Icon when the glyph set has one (the label goes to the tooltip), else the
 # label for the current pad family.
 func _dress_slot(button: Button, list: Array[GWBinding], i: int) -> void:
-	if i >= list.size() or list[i] == null:
+	if i < 0 or i >= list.size() or list[i] == null:
 		button.text = tr(empty_slot_text)
 		return
 	var family := _family()
@@ -292,7 +368,7 @@ func _on_slot_pressed(button: Button) -> void:
 		return
 	var list := action.negative_bindings if info["negative"] else action.bindings
 	_previous = list[info["slot"]].duplicate() if info["slot"] < list.size() else null
-	if not manager.start_rebind_listen(player_id, info["action"], info["slot"], info["negative"]):
+	if not manager.start_rebind_listen(player_id, info["action"], info["slot"], info["negative"], info["device"]):
 		return
 	_listening_button = button
 	button.text = "…"
@@ -480,7 +556,7 @@ func _focus_slot(info: Dictionary) -> void:
 		return
 	for button in _slot_info:
 		var other: Dictionary = _slot_info[button]
-		if other["action"] == info["action"] and other["slot"] == info["slot"] and other["negative"] == info["negative"]:
+		if other["action"] == info["action"] and other["column"] == info["column"] and other["negative"] == info["negative"]:
 			(button as Button).grab_focus()
 			return
 
