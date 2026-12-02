@@ -307,6 +307,13 @@ While listening, `is_listening_for_rebind()` returns true and gameplay queries
 receive no input, so the key being captured does not also trigger whatever it is
 bound to today. `cancel_rebind_listen()` aborts and emits `rebind_cancelled`.
 
+Only the device the player is using when the listen starts can provide the new
+binding. A player on a pad rebinds only with that pad's buttons and sticks, so a
+keyboard key or a stray trackpad scroll is ignored. A player on keyboard/mouse
+rebinds only with keys and mouse buttons. A player who has not pressed anything
+yet can use any device they own. Escape always cancels. Set
+`GWInputManager.i.rebind_from_active_device = false` to accept any owned device.
+
 Captured gamepad bindings are stored with `device_id = -1`, meaning "any pad
 this player owns", so they keep working after a reconnect or on another machine.
 

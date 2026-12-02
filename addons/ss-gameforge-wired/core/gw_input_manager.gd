@@ -50,6 +50,13 @@ var _rebind_ctx: Dictionary = {}
 ## reconnect. { device_id: player_id }
 var _pad_owner_on_disconnect: Dictionary = {}
 
+## When true (default), a rebind only listens to the device the player was
+## using when the listen started: on a pad, only that pad's buttons and sticks;
+## on keyboard/mouse, only keys and mouse buttons (so a stray trackpad scroll
+## never lands on a pad player's action). A player who has not touched any
+## device yet can rebind with any device they own. Escape always cancels.
+var rebind_from_active_device := true
+
 ## When true, pad face buttons follow the printed letter, not the position:
 ## "X" is the button labeled X on any pad. Only Nintendo pads change (A/B and
 ## X/Y swap). Off by default. Names and glyphs follow the same rule.
@@ -409,7 +416,8 @@ func _players_for(player_id: int) -> Array[GWPlayer]:
 # --- Rebinding API ---
 
 ## Enters listen mode: the next input from a device the player owns becomes the
-## new binding. Set negative = true to capture the negative side of an AXIS action.
+## new binding. With rebind_from_active_device (default), only the device the
+## player is using right now counts. Set negative = true to capture the negative side of an AXIS action.
 ## Returns false (and does not listen) if the player or action does not exist or
 ## the action has allow_rebind = false.
 ## While listening, is_listening_for_rebind() returns true — gameplay queries
@@ -427,6 +435,7 @@ func start_rebind_listen(player_id: int, action_name: String, binding_index: int
 		"action_name": action_name,
 		"binding_index": binding_index,
 		"negative": negative,
+		"device": player.last_device_id,
 		"listening": true,
 	}
 	rebind_listening.emit(player_id, action_name, binding_index)
@@ -731,6 +740,10 @@ func _process_rebind_input(event: InputEvent) -> void:
 	# Only the rebinding player's own devices can provide the new input.
 	var dev_id := _get_event_device_id(event)
 	if dev_id == -99 or not player.owns_device(dev_id):
+		return
+	# Only the device the player was using when the listen started (#132).
+	var listen_dev: int = _rebind_ctx.get("device", -2)
+	if rebind_from_active_device and listen_dev != -2 and dev_id != listen_dev:
 		return
 
 	# Build the new binding from the first valid event. Pad bindings are stored
