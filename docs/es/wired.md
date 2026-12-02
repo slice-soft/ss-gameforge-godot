@@ -316,6 +316,15 @@ gameplay no reciben entrada, así que la tecla que se está capturando no dispar
 también aquello a lo que está asignada hoy. `cancel_rebind_listen()` aborta y
 emite `rebind_cancelled`.
 
+Solo el dispositivo que el jugador está usando cuando empieza la escucha puede
+dar el nuevo binding. Un jugador con control remapea solo con los botones y
+sticks de ese control, así que se ignoran el teclado y un scroll accidental del
+trackpad. Un jugador con teclado/mouse remapea solo con teclas y botones del
+mouse. Si el jugador aún no ha presionado nada, sirve cualquier dispositivo
+suyo. Escape siempre cancela. Con
+`GWInputManager.i.rebind_from_active_device = false` se acepta cualquier
+dispositivo del jugador.
+
 Los bindings de gamepad capturados se guardan con `device_id = -1`, es decir
 "cualquier pad de este jugador", así que siguen funcionando tras una reconexión
 o en otra máquina.
