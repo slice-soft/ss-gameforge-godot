@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.1...ss-gameforge-wired-v2.2.0) (2026-12-02)
+
+
+### Features
+
+* **wired:** rebind menu columns per device type ([#135](https://github.com/slice-soft/ss-gameforge-godot/issues/135)) ([#136](https://github.com/slice-soft/ss-gameforge-godot/issues/136)) ([08f3c80](https://github.com/slice-soft/ss-gameforge-godot/commit/08f3c80c913c2806c154633991c214f4ae17ee66))
+
+
+### Bug Fixes
+
+* **wired:** rebind only listens to the device in use ([#132](https://github.com/slice-soft/ss-gameforge-godot/issues/132)) ([#133](https://github.com/slice-soft/ss-gameforge-godot/issues/133)) ([9a46963](https://github.com/slice-soft/ss-gameforge-godot/commit/9a469633def10d14f18a939fcd952f4ce704af72))
+
 ## [2.1.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.0...ss-gameforge-wired-v2.1.1) (2026-12-01)
 
 
