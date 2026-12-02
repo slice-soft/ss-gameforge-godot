@@ -316,6 +316,29 @@ gameplay no reciben entrada, así que la tecla que se está capturando no dispar
 también aquello a lo que está asignada hoy. `cancel_rebind_listen()` aborta y
 emite `rebind_cancelled`.
 
+Solo el dispositivo que el jugador está usando cuando empieza la escucha puede
+dar el nuevo binding. Un jugador con control remapea solo con los botones y
+sticks de ese control, así que se ignoran el teclado y un scroll accidental del
+trackpad. Un jugador con teclado/mouse remapea solo con teclas y botones del
+mouse. Si el jugador aún no ha presionado nada, sirve cualquier dispositivo
+suyo. Escape siempre cancela. Con
+`GWInputManager.i.rebind_from_active_device = false` se acepta cualquier
+dispositivo del jugador.
+
+Para fijar tú el tipo de dispositivo, pásalo como quinto argumento:
+
+```gdscript
+# Espera un botón del mando aunque el jugador lo abrió con el mouse.
+GWInputManager.i.start_rebind_listen(0, "jump", 1, false, GWInputManager.RebindDevice.GAMEPAD)
+```
+
+| `RebindDevice` | Escucha |
+|---|---|
+| `ACTIVE` (por defecto) | El dispositivo en uso cuando empieza la escucha. |
+| `KEYBOARD_MOUSE` | Solo teclas y botones del mouse. |
+| `GAMEPAD` | Cualquier mando del jugador, nunca teclado ni mouse. |
+| `ANY` | Cualquier dispositivo del jugador. |
+
 Los bindings de gamepad capturados se guardan con `device_id = -1`, es decir
 "cualquier pad de este jugador", así que siguen funcionando tras una reconexión
 o en otra máquina.
@@ -371,7 +394,8 @@ vacía de cada acción (los bindings se llenan en orden) y oculta las acciones c
 | Propiedad | Por defecto | Hace |
 |---|---|---|
 | `player_id` | `0` | De quién son los bindings que se muestran. Cambiarlo reconstruye la lista. |
-| `slots` | `2` | Columnas de ranuras. Una acción con `max_bindings` menor muestra menos. |
+| `slots` | `2` | Columnas de ranuras. Una acción con `max_bindings` menor muestra menos. Se ignora con `slot_devices`. |
+| `slot_devices` | vacío | Una columna por tipo de dispositivo, p. ej. `[KEYBOARD_MOUSE, GAMEPAD]` (ver abajo). |
 | `categories` | todas | Solo estas categorías, en este orden. |
 | `maps` | todos | Solo acciones en estos mapas (las acciones sin mapa siempre se muestran). |
 | `conflict_policy` | `SWAP` | Qué pasa cuando la nueva entrada ya está asignada (ver abajo). |
@@ -403,8 +427,45 @@ cuando `REJECT` rechaza) y `conflict_detected(action_name, conflicting_actions)`
 
 El menú trae un `Theme` sencillo por defecto. Reemplaza el `theme` de la raíz
 por el tuyo para cambiar su estilo. Además de los tipos estándar usa las
-variaciones de tipo `GWRebindCategory` y `GWRebindAction` (Labels),
-`GWRebindSlot` (Buttons) y `GWRebindStatus` (la línea de aviso y conflictos).
+variaciones de tipo `GWRebindCategory`, `GWRebindAction` y `GWRebindColumn`
+(Labels), `GWRebindSlot` (Buttons) y `GWRebindStatus` (la línea de aviso y
+conflictos).
+
+### Una columna por dispositivo: `slot_devices`
+
+La mayoría de los juegos separan la pantalla de controles en una columna de
+teclado y otra de mando. Con `slot_devices`, cada columna toma un tipo de
+dispositivo:
+
+```gdscript
+menu.slot_devices = [GWInputManager.RebindDevice.KEYBOARD_MOUSE, GWInputManager.RebindDevice.GAMEPAD]
+```
+
+```
+Acción     Teclado / Mouse    Mando
+Saltar     [ Space ]          [ ✕ ]
+Dash       [ K ]              [ ○ ]
+```
+
+- Una columna muestra el primer binding de su tipo, **esté donde esté en la
+  lista de la acción**. Un perfil guardado con un botón de mando primero y una
+  tecla después igual muestra cada uno en su columna. Dos columnas del mismo
+  tipo muestran el primer y el segundo binding de ese tipo.
+- Una columna **solo escucha su tipo**, sin importar cómo se abrió la ranura.
+  Si haces clic en la columna del mando con el mouse, igual espera un botón del
+  mando.
+- Una columna vacía agrega un binding nuevo. Si la acción ya llegó a
+  `max_bindings`, la columna queda deshabilitada.
+- `SWAP` y `REJECT` funcionan igual. Una tecla nunca choca con un botón de
+  mando, así que un intercambio siempre queda dentro de la columna.
+- Los encabezados salen de `keyboard_mouse_text` y `gamepad_text` y pasan por
+  `tr()`. Una entrada `ANY` o `ACTIVE` crea una columna que toma el binding que
+  sobre, con `any_device_text` como encabezado.
+- La columna del mando usa los íconos de la familia del mando del jugador,
+  aunque en ese momento esté usando el teclado.
+
+Sin `slot_devices`, el menú mantiene el diseño clásico: la columna *i* es el
+binding *i* de la acción.
 
 Para cooperativo local, muestra un menú por jugador con distinto `player_id`:
 cada uno captura solo de los dispositivos de su jugador.

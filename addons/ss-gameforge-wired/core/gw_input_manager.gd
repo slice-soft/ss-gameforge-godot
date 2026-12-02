@@ -50,6 +50,21 @@ var _rebind_ctx: Dictionary = {}
 ## reconnect. { device_id: player_id }
 var _pad_owner_on_disconnect: Dictionary = {}
 
+## Which device a rebind listens to (start_rebind_listen's device argument).
+enum RebindDevice {
+	ACTIVE,          ## The device the player is using when the listen starts (see rebind_from_active_device).
+	KEYBOARD_MOUSE,  ## Keys and mouse buttons only.
+	GAMEPAD,         ## Any pad the player owns; never keyboard or mouse.
+	ANY,             ## Any device the player owns.
+}
+
+## When true (default), a rebind only listens to the device the player was
+## using when the listen started: on a pad, only that pad's buttons and sticks;
+## on keyboard/mouse, only keys and mouse buttons (so a stray trackpad scroll
+## never lands on a pad player's action). A player who has not touched any
+## device yet can rebind with any device they own. Escape always cancels.
+var rebind_from_active_device := true
+
 ## When true, pad face buttons follow the printed letter, not the position:
 ## "X" is the button labeled X on any pad. Only Nintendo pads change (A/B and
 ## X/Y swap). Off by default. Names and glyphs follow the same rule.
@@ -409,12 +424,15 @@ func _players_for(player_id: int) -> Array[GWPlayer]:
 # --- Rebinding API ---
 
 ## Enters listen mode: the next input from a device the player owns becomes the
-## new binding. Set negative = true to capture the negative side of an AXIS action.
+## new binding. device narrows it further: ACTIVE (default) is the device the
+## player is using right now (when rebind_from_active_device is on),
+## KEYBOARD_MOUSE or GAMEPAD a fixed type (for menus with a column per device),
+## ANY every owned device. Set negative = true to capture the negative side of an AXIS action.
 ## Returns false (and does not listen) if the player or action does not exist or
 ## the action has allow_rebind = false.
 ## While listening, is_listening_for_rebind() returns true — gameplay queries
 ## receive no input until the rebind ends.
-func start_rebind_listen(player_id: int, action_name: String, binding_index: int = 0, negative: bool = false) -> bool:
+func start_rebind_listen(player_id: int, action_name: String, binding_index: int = 0, negative: bool = false, device: RebindDevice = RebindDevice.ACTIVE) -> bool:
 	var player := get_player(player_id)
 	if player == null or not player.actions.has(action_name):
 		push_warning("[GWInputManager] Cannot rebind '%s' for player %d: not found." % [action_name, player_id])
@@ -427,6 +445,8 @@ func start_rebind_listen(player_id: int, action_name: String, binding_index: int
 		"action_name": action_name,
 		"binding_index": binding_index,
 		"negative": negative,
+		"device": player.last_device_id,
+		"device_mode": device,
 		"listening": true,
 	}
 	rebind_listening.emit(player_id, action_name, binding_index)
@@ -732,6 +752,8 @@ func _process_rebind_input(event: InputEvent) -> void:
 	var dev_id := _get_event_device_id(event)
 	if dev_id == -99 or not player.owns_device(dev_id):
 		return
+	if not _rebind_accepts_device(dev_id):
+		return
 
 	# Build the new binding from the first valid event. Pad bindings are stored
 	# with device_id = -1 ("any pad this player owns") so they survive
@@ -756,6 +778,20 @@ func _process_rebind_input(event: InputEvent) -> void:
 	binding_remapped.emit(pid, action_name)
 	if not conflicts.is_empty():
 		rebind_conflict.emit(pid, action_name, conflicts)
+
+
+## Device filter for the active listen: ACTIVE keeps to the device the player
+## was using when it started (#132); KEYBOARD_MOUSE and GAMEPAD to one type (#135).
+func _rebind_accepts_device(dev_id: int) -> bool:
+	match _rebind_ctx.get("device_mode", RebindDevice.ACTIVE):
+		RebindDevice.KEYBOARD_MOUSE:
+			return dev_id == -1
+		RebindDevice.GAMEPAD:
+			return dev_id >= 0
+		RebindDevice.ANY:
+			return true
+	var listen_dev: int = _rebind_ctx.get("device", -2)
+	return not rebind_from_active_device or listen_dev == -2 or dev_id == listen_dev
 
 
 ## Leaves listen mode. Held state is reset because players received no input
