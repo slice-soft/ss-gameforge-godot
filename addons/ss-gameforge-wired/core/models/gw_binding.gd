@@ -362,6 +362,11 @@ static func _joy_axis_name(axis: JoyAxis) -> String:
 
 # --- Serialization ---
 
+## True for pad buttons and axes; false for keys and mouse buttons.
+func is_gamepad() -> bool:
+	return type == BindingType.JOY_BUTTON or type == BindingType.JOY_AXIS
+
+
 ## True when both bindings read the same physical input (device and deadzone
 ## are not compared).
 func same_input(other: GWBinding) -> bool:
