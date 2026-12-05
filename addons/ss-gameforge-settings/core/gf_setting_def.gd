@@ -24,6 +24,10 @@ const SUPPORTED_TYPES: Array[int] = [
 @export var options: Array = []
 ## OS.has_feature() tags. Empty means every platform.
 @export var platforms: PackedStringArray = []
+## Seconds the player has to keep a change, e.g. a new resolution. Above 0,
+## changing it through GFSettings.set_value() starts a preview of this key
+## that reverts by itself unless confirm_preview() is called. 0 = no confirm.
+@export var confirm_timeout: float = 0.0
 
 
 ## Builds a definition in code.
@@ -71,6 +75,8 @@ func validate() -> PackedStringArray:
 	var errors := PackedStringArray()
 	if split_key(key).is_empty():
 		errors.append("key '%s' must have the form section/name" % key)
+	if confirm_timeout < 0.0:
+		errors.append("key '%s': confirm_timeout must be 0 or more" % key)
 	if not SUPPORTED_TYPES.has(type):
 		errors.append("key '%s': unsupported type %s" % [key, type_string(type)])
 		return errors

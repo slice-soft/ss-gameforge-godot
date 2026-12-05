@@ -29,6 +29,10 @@ signal loaded(status: LoadStatus)
 signal saved(error: Error)
 ## Emitted when a preview with a timeout ran out and was reverted.
 signal preview_expired
+## Emitted when a setting with confirm_timeout changed and joined the preview:
+## show a "Keep these changes?" prompt, then call confirm_preview() or
+## revert_preview(). keys lists every key waiting for confirmation.
+signal confirm_requested(keys: Array[StringName], time_left: float)
 
 ## Settings layout and appliers.
 @export var schema: GFSettingsSchema
@@ -96,6 +100,9 @@ func _exit_tree() -> void:
 ## Reads the file (with migrations and recovery) and applies every value.
 func load_settings() -> LoadStatus:
 	_ensure_schema()
+	# The file replaces every value: a running preview has nothing left to revert.
+	store.confirm_preview()
+	_preview_left = 0.0
 	var r := GFSettingsFile.read(path)
 	var status: LoadStatus = r.status
 	_newer_file_version = -1
@@ -162,8 +169,14 @@ func get_value(key: StringName) -> Variant:
 	return store.get_value(key)
 
 
+## Stores a value (see GFSettingsStore.set_value). A setting with
+## confirm_timeout joins the preview first and emits confirm_requested.
 func set_value(key: StringName, value: Variant) -> bool:
-	return store.set_value(key, value)
+	var joined := _join_confirm_preview(key, value)
+	var ok := store.set_value(key, value)
+	if joined:
+		confirm_requested.emit(store.preview_keys(), _preview_left)
+	return ok
 
 
 func reset(key: StringName) -> void:
@@ -205,6 +218,11 @@ func is_previewing() -> bool:
 	return store.is_previewing()
 
 
+## The keys the running preview covers; every key for begin_preview().
+func preview_keys() -> Array[StringName]:
+	return store.preview_keys()
+
+
 ## Seconds until the preview reverts; 0 when no timer runs.
 func preview_time_left() -> float:
 	return _preview_left if store.is_previewing() else 0.0
@@ -242,6 +260,24 @@ func _ensure_schema() -> void:
 			_appliers.append(a)
 
 
+# Puts a confirm setting into the preview before a real change to it.
+func _join_confirm_preview(key: StringName, value: Variant) -> bool:
+	var def := store.get_def(key)
+	if def == null or def.confirm_timeout <= 0.0 or store.is_in_preview(key):
+		return false
+	var r := def.sanitize(value)
+	if not r.ok or GFSettingDef.values_equal(r.value, store.get_value(key)):
+		return false
+	if store.is_previewing():
+		store.add_to_preview(key)
+		if _preview_left > 0.0:
+			_preview_left = maxf(_preview_left, def.confirm_timeout)
+	else:
+		store.begin_preview([key])
+		_preview_left = def.confirm_timeout
+	return true
+
+
 func _schema_version() -> int:
 	return schema.schema_version if schema != null else 1
 
@@ -251,7 +287,7 @@ func _on_store_changed(key: StringName, value: Variant) -> void:
 	if key == _registering:
 		_registered_applied = true
 	changed.emit(key, value)
-	if _reverting or store.is_previewing():
+	if _reverting or store.is_in_preview(key):
 		return
 	_dirty = true
 	_schedule_save()

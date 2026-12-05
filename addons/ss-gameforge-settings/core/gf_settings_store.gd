@@ -12,7 +12,8 @@ const VERSION_KEY := "schema_version"
 var _defs: Dictionary = {}       # StringName -> GFSettingDef
 var _values: Dictionary = {}     # StringName -> Variant
 var _unknown: Dictionary = {}    # StringName -> Variant, stored values with no definition
-var _snapshot: Dictionary = {}   # values when the preview began
+var _snapshot: Dictionary = {}   # values of the previewed keys when the preview began
+var _preview_all := false        # true when the preview covers every key
 var _previewing := false
 var _migrations: Dictionary = {}  # int from_version -> Callable(ConfigFile)
 
@@ -34,7 +35,7 @@ func register(def: GFSettingDef) -> bool:
 		return false
 	_defs[def.key] = def
 	_values[def.key] = def.default_value
-	if _previewing:
+	if _previewing and _preview_all:
 		_snapshot[def.key] = def.default_value
 	if _unknown.has(def.key):
 		var stored: Variant = _unknown[def.key]
@@ -98,41 +99,73 @@ func reset_all() -> void:
 		reset(key)
 
 
-## Remembers the current values so revert_preview() can restore them.
+## Remembers the current values so revert_preview() can restore them. With
+## keys, only those are previewed: changes to other keys are confirmed at once.
 ## Calling it again while previewing keeps the first snapshot.
-func begin_preview() -> void:
+func begin_preview(keys: Array[StringName] = []) -> void:
 	if _previewing:
 		push_warning("[GFSettings] begin_preview() while already previewing; keeping the first snapshot")
 		return
-	_snapshot = _values.duplicate()
+	_preview_all = keys.is_empty()
+	_snapshot = {}
+	for key in (_values.keys() if _preview_all else keys):
+		if _defs.has(key):
+			_snapshot[key] = _values[key]
 	_previewing = true
+
+
+## Adds a key to the running preview, remembering its current value. Does
+## nothing when no preview runs or the key is already in it.
+func add_to_preview(key: StringName) -> void:
+	if _previewing and _defs.has(key) and not _snapshot.has(key):
+		_snapshot[key] = _values[key]
 
 
 func is_previewing() -> bool:
 	return _previewing
 
 
+## True when a preview runs and covers key.
+func is_in_preview(key: StringName) -> bool:
+	return _previewing and _snapshot.has(key)
+
+
+## The keys the running preview covers.
+func preview_keys() -> Array[StringName]:
+	var result: Array[StringName] = []
+	if _previewing:
+		result.assign(_snapshot.keys())
+	return result
+
+
 ## Keeps the previewed values.
 func confirm_preview() -> void:
 	_previewing = false
+	_preview_all = false
 	_snapshot.clear()
 
 
-## Restores the values from begin_preview(); changed fires for each.
+## Restores the previewed keys to their values from begin_preview(); changed
+## fires for each.
 func revert_preview() -> void:
 	if not _previewing:
 		return
 	var snap := _snapshot
 	_previewing = false
+	_preview_all = false
 	_snapshot = {}
 	for key in snap:
 		if _defs.has(key):
 			_store(key, snap[key])
 
 
-## The values to persist: the snapshot while previewing, else the current ones.
+## The values to persist: the current ones, with the previewed keys at their
+## values from before the preview.
 func get_confirmed_values() -> Dictionary:
-	return (_snapshot if _previewing else _values).duplicate()
+	var result := _values.duplicate()
+	if _previewing:
+		result.merge(_snapshot, true)
+	return result
 
 
 ## Registers a migration that turns a file of from_version into

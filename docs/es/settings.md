@@ -38,12 +38,14 @@ de [Wired](wired.md). Ver [Integración con Wired](#integración-con-wired).
 | `register(def) -> bool` | Añade un ajuste en runtime. |
 | `add_migration(from_version, fn)` | Convierte archivos de una versión anterior del schema. |
 | `begin_preview(timeout_sec = 0)` / `confirm_preview()` / `revert_preview()` | Probar valores antes de quedárselos. |
+| `preview_keys() -> Array[StringName]` | Claves que cubre el preview en curso. |
 | `preview_time_left() -> float` | Segundos que faltan para revertir solo. |
 | `load_settings() -> LoadStatus` / `save_now() -> Error` | Cargar y guardar a mano. |
 | `add_applier(applier)` / `apply_all()` | Control de appliers. |
 | `last_load_status` | Cómo se leyó el archivo la última vez. |
 
-Señales: `changed(key, value)`, `loaded(status)`, `saved(error)`, `preview_expired`.
+Señales: `changed(key, value)`, `loaded(status)`, `saved(error)`, `preview_expired`,
+`confirm_requested(keys, time_left)`.
 
 ## Declarar ajustes
 
@@ -58,6 +60,7 @@ Crea un recurso `GFSettingsSchema` (**Nuevo recurso → GFSettingsSchema**) y a�
 | `min_value` / `max_value` | Rango para `int` y `float`. |
 | `options` | Valores permitidos. Vacío significa cualquier valor del tipo correcto. |
 | `platforms` | Tags de `OS.has_feature()`, p. ej. `mobile`. Vacío significa todas las plataformas. |
+| `confirm_timeout` | Segundos que tiene el jugador para mantener un cambio. Mayor que `0` el ajuste pide confirmación (ver [Ajustes con confirmación](#ajustes-con-confirmación)). Por defecto `0`. |
 
 Añade un nodo `GFSettings` a tu escena principal (o a una escena autoload) y asígnale el
 schema. O créalo por código antes de que termine el primer frame:
@@ -127,6 +130,34 @@ func _on_confirm_dialog_canceled() -> void:
 Con timeout, el nodo revierte solo y emite `preview_expired`. Los valores en preview
 **nunca se escriben a disco**: si el juego se cierra o crashea durante un preview, el
 archivo conserva los valores de antes. La cuenta atrás corre también con el juego en pausa.
+
+`begin_preview()` cubre **todos** los ajustes: lo que cambie durante la cuenta atrás se
+revierte con él. Cargar el archivo (`load_settings()`) cierra un preview en curso.
+
+### Ajustes con confirmación
+
+Marca solo los ajustes que lo necesitan y el resto del menú sigue funcionando normal.
+Pon `confirm_timeout` en su definición:
+
+```gdscript
+var mode := GFSettingDef.make(&"video/window_mode", TYPE_INT, DisplayServer.WINDOW_MODE_WINDOWED)
+mode.confirm_timeout = 10.0
+```
+
+Un cambio real con `GFSettings.set_value()` inicia un preview **solo de esa clave**, con
+esa cuenta atrás, y emite `confirm_requested(keys, time_left)`. Cambiar otro ajuste con
+confirmación durante la cuenta atrás lo suma al mismo preview. Los demás ajustes se
+aplican y se guardan como siempre, y nunca se revierten.
+
+```gdscript
+func _ready() -> void:
+	GFSettings.i.confirm_requested.connect(func(_keys, _t): confirm_dialog.popup_centered())
+	GFSettings.i.preview_expired.connect(confirm_dialog.hide)
+```
+
+El diálogo llama a `confirm_preview()` o `revert_preview()`, como arriba. Poner el mismo
+valor o uno inválido no inicia un preview. `reset()`, `reset_all()` y
+`GFSettingsStore.set_value()` nunca piden confirmación.
 
 ## Migraciones
 

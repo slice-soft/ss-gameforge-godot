@@ -255,3 +255,20 @@ EventBus signal, and (2) a custom applier that stores the active Wired profile n
 - The addon owns an optional preview timeout; previewed values are never persisted.
 - Rename fallback never deletes the only good copy; a missing main file with a `.bak`
   present loads the backup.
+
+## Addendum: confirm settings (requested after the demo review)
+
+The user found that a full preview also reverts unrelated changes (a colour picked during
+the display countdown was lost) and asked to mark which settings ask "keep this?".
+
+- `GFSettingDef.confirm_timeout: float = 0.0`. Above 0, a real change through
+  `GFSettings.set_value()` starts a preview of that key only, with that countdown, and emits
+  `confirm_requested(keys, time_left)`. Another confirm key changed during the countdown
+  joins the same preview (the countdown takes the larger of the two).
+- The store's preview can be scoped: `begin_preview(keys := [])` (empty = every key, the
+  old behaviour), `add_to_preview(key)`, `is_in_preview(key)`, `preview_keys()`.
+  `get_confirmed_values()` returns the current values with the previewed keys at their
+  snapshot. Autosave is suspended only for changes to previewed keys.
+- `load_settings()` closes a running preview (it replaces every value), which also fixes
+  the stale-snapshot minor deferred in the final review.
+- `reset()`, `reset_all()` and `GFSettingsStore.set_value()` never ask for confirmation.

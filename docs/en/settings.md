@@ -36,12 +36,14 @@ Input bindings are not settings here: rebinding and input profiles belong to
 | `register(def) -> bool` | Adds a setting at runtime. |
 | `add_migration(from_version, fn)` | Converts files from an older schema version. |
 | `begin_preview(timeout_sec = 0)` / `confirm_preview()` / `revert_preview()` | Try values before keeping them. |
+| `preview_keys() -> Array[StringName]` | Keys the running preview covers. |
 | `preview_time_left() -> float` | Seconds left before an automatic revert. |
 | `load_settings() -> LoadStatus` / `save_now() -> Error` | Manual load and save. |
 | `add_applier(applier)` / `apply_all()` | Applier control. |
 | `last_load_status` | How the file was read the last time. |
 
-Signals: `changed(key, value)`, `loaded(status)`, `saved(error)`, `preview_expired`.
+Signals: `changed(key, value)`, `loaded(status)`, `saved(error)`, `preview_expired`,
+`confirm_requested(keys, time_left)`.
 
 ## Declaring settings
 
@@ -56,6 +58,7 @@ Create a `GFSettingsSchema` resource (**New Resource → GFSettingsSchema**) and
 | `min_value` / `max_value` | Range for `int` and `float`. |
 | `options` | Allowed values. Empty means any value of the right type. |
 | `platforms` | `OS.has_feature()` tags, e.g. `mobile`. Empty means every platform. |
+| `confirm_timeout` | Seconds the player has to keep a change. Above `0` the setting asks for confirmation (see [Confirm settings](#confirm-settings)). Default `0`. |
 
 Add a `GFSettings` node to your main scene (or an autoload scene) and assign the schema.
 Or create it in code, before the end of the first frame:
@@ -124,6 +127,34 @@ func _on_confirm_dialog_canceled() -> void:
 With a timeout, the node reverts by itself and emits `preview_expired`. Previewed values
 are **never written to disk**: if the game closes or crashes during a preview, the file
 holds the values from before it. The countdown also runs while the game is paused.
+
+`begin_preview()` covers **every** setting: anything changed during the countdown is
+reverted with it. Loading the file (`load_settings()`) closes a running preview.
+
+### Confirm settings
+
+Mark only the settings that need it, and the rest of the menu keeps working normally.
+Set `confirm_timeout` on their definitions:
+
+```gdscript
+var mode := GFSettingDef.make(&"video/window_mode", TYPE_INT, DisplayServer.WINDOW_MODE_WINDOWED)
+mode.confirm_timeout = 10.0
+```
+
+A real change to it through `GFSettings.set_value()` starts a preview of **that key
+only**, with that countdown, and emits `confirm_requested(keys, time_left)`. Changing
+another confirm setting during the countdown adds it to the same preview. Every other
+setting is applied and saved as usual, and is never reverted.
+
+```gdscript
+func _ready() -> void:
+	GFSettings.i.confirm_requested.connect(func(_keys, _t): confirm_dialog.popup_centered())
+	GFSettings.i.preview_expired.connect(confirm_dialog.hide)
+```
+
+The dialog calls `confirm_preview()` or `revert_preview()`, as above. Setting the same
+value or an invalid one does not start a preview. `reset()`, `reset_all()` and
+`GFSettingsStore.set_value()` never ask for confirmation.
 
 ## Migrations
 
