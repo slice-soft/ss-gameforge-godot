@@ -27,6 +27,7 @@ GameForge is built around a few simple principles:
 
 - `ss-gameforge-dialogue`
 - `ss-gameforge-event-bus`
+- `ss-gameforge-settings`
 - `ss-gameforge-singleton`
 - `ss-gameforge-state-machine`
 - `ss-gameforge-toast`
@@ -88,6 +89,16 @@ GameEvents.i.player_died.emit(player_id)
 GameEvents.i.listen(self, {GameEvents.i.player_died: _on_player_died})
 ```
 
+### Settings
+Declared user settings (volume, window mode, language...) with validation,
+migrations, safe saves in `user://`, preview/revert for risky changes, and
+optional audio, display and locale appliers.
+
+```gdscript
+GFSettings.i.set_value(&"audio/master", 0.8)
+GFSettings.i.begin_preview(10.0)  # "Keep these display settings?"
+```
+
 ## Documentation
 
 Every addon has a reference page in both languages:
@@ -100,6 +111,7 @@ Every addon has a reference page in both languages:
 | `ss-gameforge-state-machine` | [State Machine](docs/en/state-machine.md) | [State Machine](docs/es/state-machine.md) |
 | `ss-gameforge-wired` | [Wired](docs/en/wired.md) | [Wired](docs/es/wired.md) |
 | `ss-gameforge-event-bus` | [Event Bus](docs/en/event-bus.md) | [Event Bus](docs/es/event-bus.md) |
+| `ss-gameforge-settings` | [Settings](docs/en/settings.md) | [Settings](docs/es/settings.md) |
 
 ## Getting Started
 
@@ -117,7 +129,7 @@ or its GitHub release), enable it, then use **Add** in its **Addons** dock with 
 ss-gameforge-toast={"source": "github:slice-soft/ss-gameforge-godot", "version": "^1.2.0"}
 ```
 
-`ss-gameforge-singleton` comes along automatically: Toast, Wired and Event Bus declare it in
+`ss-gameforge-singleton` comes along automatically: Toast, Wired, Event Bus and Settings declare it in
 the `[dependencies]` section of their `plugin.cfg`.
 
 ### By hand
