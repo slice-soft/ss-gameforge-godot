@@ -6,11 +6,15 @@ extends RefCounted
 ## Emitted when a stored value actually changes.
 signal changed(key: StringName, value: Variant)
 
+const META_SECTION := "meta"
+const VERSION_KEY := "schema_version"
+
 var _defs: Dictionary = {}       # StringName -> GFSettingDef
 var _values: Dictionary = {}     # StringName -> Variant
 var _unknown: Dictionary = {}    # StringName -> Variant, stored values with no definition
 var _snapshot: Dictionary = {}   # values when the preview began
 var _previewing := false
+var _migrations: Dictionary = {}  # int from_version -> Callable(ConfigFile)
 
 
 ## Adds a definition. Returns false for an invalid or duplicate one, or one
@@ -129,6 +133,70 @@ func revert_preview() -> void:
 ## The values to persist: the snapshot while previewing, else the current ones.
 func get_confirmed_values() -> Dictionary:
 	return (_snapshot if _previewing else _values).duplicate()
+
+
+## Registers a migration that turns a file of from_version into
+## from_version + 1. fn receives the raw ConfigFile and edits it in place.
+func add_migration(from_version: int, fn: Callable) -> void:
+	_migrations[from_version] = fn
+
+
+## Builds the file content. values defaults to the current values; pass
+## get_confirmed_values() to leave a preview out. Stored values with no
+## definition are written back unchanged.
+func to_config(schema_version: int, values: Dictionary = {}) -> ConfigFile:
+	var source := values if not values.is_empty() else _values
+	var cf := ConfigFile.new()
+	cf.set_value(META_SECTION, VERSION_KEY, schema_version)
+	for key in _unknown:
+		var parts := GFSettingDef.split_key(key)
+		cf.set_value(parts[0], parts[1], _unknown[key])
+	for key in _defs:
+		var parts := GFSettingDef.split_key(key)
+		cf.set_value(parts[0], parts[1], source.get(key, _values[key]))
+	return cf
+
+
+## Replaces the values with the file's. Migrations run in order from the
+## file's version (missing = 0) up to schema_version. Keys absent from the file
+## take their default; invalid or Object values take their default; keys with
+## no definition are kept for to_config() and a later register().
+## Returns OK, or ERR_FILE_UNRECOGNIZED when the file is newer than
+## schema_version or a migration is missing: the known keys are then read
+## best-effort, with no migration run past the gap.
+func from_config(cf: ConfigFile, schema_version: int) -> Error:
+	var result := OK
+	var version: Variant = cf.get_value(META_SECTION, VERSION_KEY, 0)
+	var v: int = version if typeof(version) == TYPE_INT else 0
+	if v > schema_version:
+		result = ERR_FILE_UNRECOGNIZED
+	else:
+		while v < schema_version:
+			if not _migrations.has(v):
+				push_warning("[GFSettings] No migration from schema version %d; reading the file best-effort" % v)
+				result = ERR_FILE_UNRECOGNIZED
+				break
+			(_migrations[v] as Callable).call(cf)
+			v += 1
+	_unknown.clear()
+	var seen := {}
+	for section in cf.get_sections():
+		if section == META_SECTION:
+			continue
+		for name in cf.get_section_keys(section):
+			var key := StringName(section + "/" + name)
+			var value: Variant = cf.get_value(section, name)
+			if _defs.has(key):
+				seen[key] = true
+				_adopt_file_value(key, value)
+			elif typeof(value) != TYPE_OBJECT:
+				_unknown[key] = value
+	for key in _defs:
+		if not seen.has(key):
+			_store(key, (_defs[key] as GFSettingDef).default_value)
+			if _previewing:
+				_snapshot[key] = _values[key]
+	return result
 
 
 func _store(key: StringName, value: Variant) -> void:
