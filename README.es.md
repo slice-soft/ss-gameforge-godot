@@ -27,6 +27,7 @@ GameForge sigue una línea simple:
 
 - `ss-gameforge-dialogue`
 - `ss-gameforge-event-bus`
+- `ss-gameforge-settings`
 - `ss-gameforge-singleton`
 - `ss-gameforge-state-machine`
 - `ss-gameforge-toast`
@@ -88,6 +89,16 @@ GameEvents.i.player_died.emit(player_id)
 GameEvents.i.listen(self, {GameEvents.i.player_died: _on_player_died})
 ```
 
+### Settings
+Ajustes de usuario declarados (volumen, modo de ventana, idioma...) con validación,
+migraciones, guardado seguro en `user://`, preview/revert para cambios arriesgados y
+appliers opcionales de audio, display y locale.
+
+```gdscript
+GFSettings.i.set_value(&"audio/master", 0.8)
+GFSettings.i.begin_preview(10.0)  # "¿Mantener estos ajustes de pantalla?"
+```
+
 ## Documentación
 
 Cada addon tiene su página de referencia en ambos idiomas:
@@ -100,6 +111,7 @@ Cada addon tiene su página de referencia en ambos idiomas:
 | `ss-gameforge-state-machine` | [State Machine](docs/es/state-machine.md) | [State Machine](docs/en/state-machine.md) |
 | `ss-gameforge-wired` | [Wired](docs/es/wired.md) | [Wired](docs/en/wired.md) |
 | `ss-gameforge-event-bus` | [Event Bus](docs/es/event-bus.md) | [Event Bus](docs/en/event-bus.md) |
+| `ss-gameforge-settings` | [Settings](docs/es/settings.md) | [Settings](docs/en/settings.md) |
 
 ## Primeros pasos
 
@@ -109,7 +121,7 @@ Cada addon tiene su página de referencia en ambos idiomas:
 
 > Cada módulo es su propio directorio de addon — `addons/ss-gameforge-toast/`,
 > `addons/ss-gameforge-wired/`, y así. Copia solo los que necesites, más
-> `ss-gameforge-singleton`: Toast, Wired y Event Bus extienden `SingletonNode`.
+> `ss-gameforge-singleton`: Toast, Wired, Event Bus y Settings extienden `SingletonNode`.
 
 ## Roadmap
 
