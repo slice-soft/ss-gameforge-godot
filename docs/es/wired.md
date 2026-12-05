@@ -493,7 +493,38 @@ GWProfileManager.list_profiles()      # ["zurdo", "default"]
 GWProfileManager.delete_profile("zurdo")
 ```
 
-Cada perfil es su propio archivo, `user://gw_profile_<nombre>.json`.
+Cada perfil es su propio archivo, `user://gw_profile_<nombre>.json`. El nombre
+del perfil debe ser un nombre de archivo simple: los nombres con `/`, `\` o `..`
+se rechazan con `ERR_INVALID_PARAMETER`. `delete_profile()` también borra los
+archivos de respaldo del perfil.
+
+### Guardado seguro y archivos dañados
+
+Guardar y cargar devuelven un `Error`, así puedes avisarle al jugador si algo
+falló:
+
+```gdscript
+if GWInputManager.i.save_all_profiles() != OK:
+	show_warning("No se pudieron guardar tus controles")
+```
+
+- **Guardar nunca deja un archivo a medias.** Los datos van primero a
+  `<archivo>.tmp` y reemplazan el archivo solo cuando están escritos por
+  completo. El archivo anterior queda como `<archivo>.bak`.
+- **Un archivo dañado se recupera desde el respaldo.** Si el archivo no se
+  puede leer (el juego se cerró mientras guardaba, o se editó a mano), se
+  renombra a `<archivo>.corrupt` y se carga `<archivo>.bak` en su lugar. Sin un
+  respaldo válido los bindings quedan como están y `load_all_profiles()`
+  devuelve `ERR_FILE_CORRUPT`.
+- **Una entrada mala nunca deja una acción vacía.** Cada acción guardada se
+  revisa completa antes de reemplazar algo. Una acción con datos mal formados
+  conserva sus bindings actuales, el resto del archivo carga igual y un aviso
+  dice qué se saltó.
+- `load_all_profiles()` devuelve `ERR_FILE_NOT_FOUND` cuando todavía no hay
+  archivo (la primera vez que se juega), y no cambia nada.
+
+El archivo guarda la versión de su formato (`"version": 1`). Los archivos
+guardados por wired 2.2 o anteriores no la tienen y cargan igual.
 
 ## Uso: el panel del editor
 

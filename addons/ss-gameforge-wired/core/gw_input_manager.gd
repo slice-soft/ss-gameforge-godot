@@ -34,6 +34,9 @@ signal action_double_tapped(player_id: int, action_name: String)
 
 # --- Constants ---
 const DEFAULT_SAVE_PATH := "user://gw_bindings.json"
+## Format of the files save_all_profiles() writes. Files with no version
+## (wired 1.1.0 to 2.2.x) are read as version 0.
+const PROFILE_FORMAT_VERSION := 1
 ## Pass as player_id to the map functions to act on every player.
 const ALL_PLAYERS := -1
 
@@ -572,44 +575,64 @@ func get_unassigned_gamepads() -> Array:
 
 # --- Persistence ---
 
-## Saves all player binding profiles to a JSON file.
-func save_all_profiles(path: String = DEFAULT_SAVE_PATH) -> void:
-	var data: Dictionary = {}
+## Saves all player binding profiles to a JSON file. The data goes to
+## <path>.tmp first and replaces the file only once it is fully written; the
+## previous file is kept as <path>.bak. A crash mid-save never leaves a
+## half-written profile. Returns OK, or the error that stopped the save.
+func save_all_profiles(path: String = DEFAULT_SAVE_PATH) -> Error:
+	var players_data: Dictionary = {}
 	for player_id in players:
-		var player: GWPlayer = players[player_id]
-		data[str(player_id)] = player.to_dict()
-	var file := FileAccess.open(path, FileAccess.WRITE)
+		players_data[str(player_id)] = (players[player_id] as GWPlayer).to_dict()
+	var data := {"version": PROFILE_FORMAT_VERSION, "players": players_data}
+	var tmp := path + ".tmp"
+	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
-		push_error("[GWInputManager] Cannot write to: %s" % path)
-		return
-	file.store_string(JSON.stringify(data, "\t"))
+		var open_err := FileAccess.get_open_error()
+		push_error("[GWInputManager] Cannot write to: %s (%s)" % [tmp, error_string(open_err)])
+		return open_err
+	var stored := file.store_string(JSON.stringify(data, "\t"))
+	var write_err := file.get_error()
 	file.close()
+	if not stored or write_err != OK:
+		DirAccess.remove_absolute(tmp)
+		write_err = write_err if write_err != OK else ERR_FILE_CANT_WRITE
+		push_error("[GWInputManager] Could not finish writing: %s (%s)" % [tmp, error_string(write_err)])
+		return write_err
+	if FileAccess.file_exists(path):
+		var bak_err := DirAccess.copy_absolute(path, path + ".bak")
+		if bak_err != OK:
+			push_warning("[GWInputManager] Could not back up %s (%s)" % [path, error_string(bak_err)])
+	var swap_err := DirAccess.rename_absolute(tmp, path)
+	if swap_err != OK:
+		push_error("[GWInputManager] Could not replace %s (%s)" % [path, error_string(swap_err)])
+	return swap_err
 
 
-## Loads player binding profiles from a JSON file.
-## Silently does nothing if the file does not exist.
-## Only applies bindings to players that already exist.
-func load_all_profiles(path: String = DEFAULT_SAVE_PATH) -> void:
-	if not FileAccess.file_exists(path):
-		return
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		push_error("[GWInputManager] Cannot read: %s" % path)
-		return
-	var content := file.get_as_text()
-	file.close()
-	var parsed := JSON.parse_string(content)
-	if not parsed is Dictionary:
-		push_error("[GWInputManager] Invalid JSON in: %s" % path)
-		return
-	for pid_str in (parsed as Dictionary):
-		var pid := int(pid_str)
-		if not players.has(pid):
-			continue
-		var player: GWPlayer = players[pid]
-		player.apply_dict((parsed as Dictionary)[pid_str])
-		for action_name in player.actions:
-			binding_remapped.emit(pid, action_name)
+## Loads player binding profiles from a JSON file. Only applies bindings to
+## players that already exist. Returns ERR_FILE_NOT_FOUND, and changes
+## nothing, when there is no file. A file that cannot be read as a profile is
+## renamed to <path>.corrupt and <path>.bak is loaded in its place; with no
+## usable backup the bindings stay as they are and ERR_FILE_CORRUPT is
+## returned. Malformed entries inside a readable file are skipped with a
+## warning and keep their current bindings.
+func load_all_profiles(path: String = DEFAULT_SAVE_PATH) -> Error:
+	var main_exists := FileAccess.file_exists(path)
+	if main_exists:
+		var data: Variant = _read_profiles(path)
+		if data != null:
+			_apply_profiles(data, path)
+			return OK
+		var corrupt := path + ".corrupt"
+		push_error("[GWInputManager] Unreadable profile file, moved to: %s" % corrupt)
+		DirAccess.rename_absolute(path, corrupt)
+	var bak := path + ".bak"
+	if FileAccess.file_exists(bak):
+		var data: Variant = _read_profiles(bak)
+		if data != null:
+			push_warning("[GWInputManager] Bindings restored from backup: %s" % bak)
+			_apply_profiles(data, bak)
+			return OK
+	return ERR_FILE_CORRUPT if main_exists else ERR_FILE_NOT_FOUND
 
 
 ## Restores all players to the default bindings defined in action templates.
@@ -628,6 +651,50 @@ func reset_player_to_defaults(player_id: int) -> void:
 		player.actions[action_name] = template.duplicate_full()
 		binding_remapped.emit(player_id, action_name)
 	player.clear_input_state()
+
+
+# --- Private: persistence ---
+
+# A profile file -> {player_id: player Dictionary}, or null when the file is
+# not a profile at all (unreadable, not JSON, wrong root shape).
+func _read_profiles(path: String) -> Variant:
+	var text := FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		return null
+	var json := JSON.new()
+	if json.parse(text) != OK or not json.data is Dictionary:
+		return null
+	var root: Dictionary = json.data
+	var players_data: Variant = root
+	if root.has("players"):
+		var version: Variant = root.get("version", 0)
+		if typeof(version) != TYPE_INT and typeof(version) != TYPE_FLOAT:
+			return null
+		if int(version) > PROFILE_FORMAT_VERSION:
+			push_warning("[GWInputManager] %s uses a newer format (%d); reading what this version knows." % [path, int(version)])
+		players_data = root["players"]
+		if not players_data is Dictionary:
+			return null
+	var result: Dictionary = {}
+	for key in (players_data as Dictionary):
+		var entry: Variant = (players_data as Dictionary)[key]
+		if typeof(key) != TYPE_STRING or not (key as String).is_valid_int() or not entry is Dictionary:
+			push_warning("[GWInputManager] Skipping malformed player entry '%s' in %s" % [key, path])
+			continue
+		result[(key as String).to_int()] = entry
+	return result
+
+
+func _apply_profiles(players_data: Dictionary, source: String) -> void:
+	for pid in players_data:
+		if not players.has(pid):
+			continue
+		var player: GWPlayer = players[pid]
+		var skipped := player.apply_dict(players_data[pid])
+		if not skipped.is_empty():
+			push_warning("[GWInputManager] Kept current bindings for malformed actions %s of player %d in %s" % [skipped, pid, source])
+		for action_name in player.actions:
+			binding_remapped.emit(pid, action_name)
 
 
 # --- Private: device scanning ---

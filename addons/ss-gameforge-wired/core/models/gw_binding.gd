@@ -394,7 +394,37 @@ func to_dict() -> Dictionary:
 	}
 
 
+## True when d is a binding Dictionary from_dict() can read safely: every
+## field it holds is a number and the input its type uses is a real one.
+## Saved profiles are checked with this before they replace any binding.
+static func is_valid_dict(d: Variant) -> bool:
+	if not d is Dictionary:
+		return false
+	var dict := d as Dictionary
+	for field in ["type", "device_id", "key_code", "mouse_button", "joy_button", "joy_axis", "axis_direction", "deadzone"]:
+		if dict.has(field) and not _is_number(dict[field]):
+			return false
+	var t := int(dict.get("type", BindingType.KEY))
+	match t:
+		BindingType.KEY:
+			return int(dict.get("key_code", KEY_NONE)) != KEY_NONE
+		BindingType.MOUSE_BUTTON:
+			return int(dict.get("mouse_button", MOUSE_BUTTON_NONE)) != MOUSE_BUTTON_NONE
+		BindingType.JOY_BUTTON:
+			var btn := int(dict.get("joy_button", JOY_BUTTON_INVALID))
+			return btn >= 0 and btn < JOY_BUTTON_MAX
+		BindingType.JOY_AXIS:
+			var axis := int(dict.get("joy_axis", JOY_AXIS_INVALID))
+			return axis >= 0 and axis < JOY_AXIS_MAX and float(dict.get("axis_direction", 1.0)) != 0.0
+	return false
+
+
+static func _is_number(v: Variant) -> bool:
+	return typeof(v) == TYPE_INT or (typeof(v) == TYPE_FLOAT and is_finite(v))
+
+
 ## Deserializes a GWBinding from a plain Dictionary.
+## Does not validate: check untrusted data with is_valid_dict() first.
 static func from_dict(d: Dictionary) -> GWBinding:
 	var b := GWBinding.new()
 	b.type = d.get("type", GWBinding.BindingType.KEY) as GWBinding.BindingType

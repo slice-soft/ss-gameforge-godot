@@ -463,7 +463,7 @@ GWInputManager.i.load_all_profiles()
 GWInputManager.i.reset_all_to_defaults()
 ```
 
-`load_all_profiles()` does nothing if the file is missing, and only applies
+`load_all_profiles()` changes nothing if the file is missing, and only applies
 bindings to players that **already exist** — so create the players first, then
 load. Besides bindings it restores each player's `accepts_keyboard` and
 `accepts_any_gamepad`. Gamepad assignments are not saved, since device ids
@@ -478,7 +478,38 @@ GWProfileManager.list_profiles()      # ["southpaw", "default"]
 GWProfileManager.delete_profile("southpaw")
 ```
 
-Each profile is its own file, `user://gw_profile_<name>.json`.
+Each profile is its own file, `user://gw_profile_<name>.json`. A profile name
+must be a plain file name: names with `/`, `\` or `..` are refused with
+`ERR_INVALID_PARAMETER`. `delete_profile()` also removes the profile's backup
+files.
+
+### Safe saves and corrupt files
+
+Saving and loading both return an `Error`, so you can tell the player when
+something went wrong:
+
+```gdscript
+if GWInputManager.i.save_all_profiles() != OK:
+	show_warning("Could not save your controls")
+```
+
+- **Saves never leave a half-written file.** The data goes to `<file>.tmp`
+  first and replaces the file only once it is fully written. The previous file
+  is kept as `<file>.bak`.
+- **A corrupt file is recovered from the backup.** If the file cannot be read
+  (the game crashed mid-save, or it was edited by hand), it is renamed to
+  `<file>.corrupt` and `<file>.bak` is loaded instead. With no usable backup the
+  bindings stay as they are and `load_all_profiles()` returns
+  `ERR_FILE_CORRUPT`.
+- **Bad entries never wipe an action.** Each saved action is checked whole
+  before it replaces anything. An action with malformed data keeps its current
+  bindings, the rest of the file still loads, and a warning names what was
+  skipped.
+- `load_all_profiles()` returns `ERR_FILE_NOT_FOUND` when there is no file yet
+  (the first run), and changes nothing.
+
+The file records its format version (`"version": 1`). Files saved by wired
+2.2 and earlier have no version and still load.
 
 ## Usage: the editor panel
 
