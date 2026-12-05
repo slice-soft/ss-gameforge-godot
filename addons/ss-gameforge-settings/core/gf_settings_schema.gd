@@ -8,4 +8,4 @@ extends Resource
 ## The settings of the game.
 @export var settings: Array[GFSettingDef] = []
 ## Appliers run for every changed value.
-@export var appliers: Array[Resource] = []
+@export var appliers: Array[GFSettingsApplier] = []
