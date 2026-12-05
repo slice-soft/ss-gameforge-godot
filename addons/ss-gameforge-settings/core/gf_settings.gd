@@ -49,7 +49,10 @@ var _dirty := false
 var _save_in := -1.0        # seconds until the pending save, -1 = none
 var _preview_left := 0.0    # seconds until the preview reverts, 0 = no timer
 var _reverting := false
+var _registering: StringName = &""
+var _registered_applied := false
 var _newer_file_version := -1
+var _newer_source := ""
 
 
 func _init() -> void:
@@ -78,8 +81,9 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_flush()
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST:
+			_flush()
 
 
 func _exit_tree() -> void:
@@ -95,6 +99,7 @@ func load_settings() -> LoadStatus:
 	var r := GFSettingsFile.read(path)
 	var status: LoadStatus = r.status
 	_newer_file_version = -1
+	_newer_source = ""
 	if r.config != null:
 		var cf: ConfigFile = r.config
 		var version := _schema_version()
@@ -105,6 +110,7 @@ func load_settings() -> LoadStatus:
 			status = LoadStatus.NEWER_VERSION
 			var v: Variant = cf.get_value(GFSettingsStore.META_SECTION, GFSettingsStore.VERSION_KEY, 0)
 			_newer_file_version = v if typeof(v) == TYPE_INT else 0
+			_newer_source = r.source
 	else:
 		_reverting = true
 		store.reset_all()
@@ -122,7 +128,9 @@ func save_now() -> Error:
 	_ensure_schema()
 	_save_in = -1.0
 	if _newer_file_version >= 0:
-		GFSettingsFile.preserve_copy(path, _newer_file_version)
+		var copy_err := GFSettingsFile.preserve_copy(path, _newer_file_version, _newer_source)
+		if copy_err != OK:
+			push_warning("[GFSettings] Could not keep a copy of the newer settings file (%s)" % error_string(copy_err))
 		_newer_file_version = -1
 	var cf := store.to_config(_schema_version(), store.get_confirmed_values())
 	var err := GFSettingsFile.write(cf, path)
@@ -166,9 +174,16 @@ func reset_all() -> void:
 	store.reset_all()
 
 
+## Adds a setting at runtime. Its appliers run once with its value.
 func register(def: GFSettingDef) -> bool:
 	_ensure_schema()
-	return store.register(def)
+	_registering = def.key if def != null else &""
+	_registered_applied = false
+	var ok := store.register(def)
+	_registering = &""
+	if ok and not _registered_applied:
+		_apply(def.key, store.get_value(def.key))
+	return ok
 
 
 func add_migration(from_version: int, fn: Callable) -> void:
@@ -233,6 +248,8 @@ func _schema_version() -> int:
 
 func _on_store_changed(key: StringName, value: Variant) -> void:
 	_apply(key, value)
+	if key == _registering:
+		_registered_applied = true
 	changed.emit(key, value)
 	if _reverting or store.is_previewing():
 		return

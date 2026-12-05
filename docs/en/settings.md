@@ -89,7 +89,8 @@ GFSettings.i.set_value(&"audio/master", slider.value)
 
 `set_value` validates first:
 
-- Numbers convert between `int`, `float` and `bool`, then clamp to the range.
+- `int` and `float` settings accept `int`, `float` and `bool` values, then clamp to the
+  range. `bool` settings only accept `bool`.
   `String` and `StringName` are interchangeable.
 - A value that cannot be converted, or is not one of the `options`, is **ignored**:
   the current value stays, and a warning is printed.
@@ -152,8 +153,10 @@ A file without a version counts as version 0.
 - Saves go to `settings.cfg.tmp` first; the previous file is kept as `settings.cfg.bak`;
   then the temporary file replaces the real one. A crash mid-save never leaves a
   half-written file.
-- A file that cannot be parsed is moved to `settings.cfg.corrupt` and the backup is
-  loaded. A file is used whole or not at all.
+- A file that cannot be parsed, or is empty, is moved to `settings.cfg.corrupt` and the
+  backup is loaded. A file is used whole or not at all.
+- Pending changes are saved when the window closes, and on mobile when the app goes to
+  the background or the back button is pressed.
 - Values of the wrong type or out of the options fall back to their default.
 - A file from a **newer** version of your game (the player went back to an older build)
   is read best-effort: known keys load, unknown ones are kept. Before the first save,
@@ -167,7 +170,7 @@ A file without a version counts as version 0.
 | `NO_FILE` | First run: defaults. |
 | `RESTORED_FROM_BACKUP` | The file was missing or damaged; the backup was used. |
 | `CORRUPT_USING_DEFAULTS` | The file was damaged and there was no backup: defaults. |
-| `NEWER_VERSION` | The file came from a newer schema version, or a migration was missing. |
+| `NEWER_VERSION` | The file came from a newer schema version, or a migration was missing. Either way it is read best-effort and copied to `.v<N>` before the first save. |
 
 > Platform note: replacing the file by rename is verified on macOS. Windows, Linux,
 > mobile and Web are not verified yet; if the rename fails, the old file is removed and

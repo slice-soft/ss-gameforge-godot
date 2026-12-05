@@ -92,7 +92,8 @@ GFSettings.i.set_value(&"audio/master", slider.value)
 
 `set_value` valida primero:
 
-- Los números se convierten entre `int`, `float` y `bool`, y luego se ajustan al rango.
+- Los ajustes `int` y `float` aceptan valores `int`, `float` y `bool`, y luego se ajustan
+  al rango. Los ajustes `bool` solo aceptan `bool`.
   `String` y `StringName` son intercambiables.
 - Un valor que no se puede convertir, o que no está en `options`, se **ignora**: el
   valor actual se queda y se imprime un warning.
@@ -155,8 +156,10 @@ Un archivo sin versión cuenta como versión 0.
 - Se guarda primero en `settings.cfg.tmp`; el archivo anterior se conserva como
   `settings.cfg.bak`; después el temporal reemplaza al real. Un crash a mitad de guardado
   nunca deja un archivo escrito a medias.
-- Un archivo que no se puede leer se mueve a `settings.cfg.corrupt` y se carga el backup.
-  Un archivo se usa entero o no se usa.
+- Un archivo que no se puede leer, o que está vacío, se mueve a `settings.cfg.corrupt` y
+  se carga el backup. Un archivo se usa entero o no se usa.
+- Los cambios pendientes se guardan al cerrar la ventana y, en móvil, cuando la app pasa
+  a segundo plano o se pulsa el botón atrás.
 - Los valores de tipo incorrecto o fuera de `options` vuelven a su valor por defecto.
 - Un archivo de una versión **más nueva** de tu juego (el jugador volvió a una build
   anterior) se lee en lo posible: las claves conocidas se cargan y las desconocidas se
@@ -171,7 +174,7 @@ Un archivo sin versión cuenta como versión 0.
 | `NO_FILE` | Primera ejecución: valores por defecto. |
 | `RESTORED_FROM_BACKUP` | El archivo faltaba o estaba dañado; se usó el backup. |
 | `CORRUPT_USING_DEFAULTS` | El archivo estaba dañado y no había backup: valores por defecto. |
-| `NEWER_VERSION` | El archivo venía de una versión más nueva del schema, o faltaba una migración. |
+| `NEWER_VERSION` | El archivo venía de una versión más nueva del schema, o faltaba una migración. En ambos casos se lee en lo posible y se copia a `.v<N>` antes del primer guardado. |
 
 > Nota de plataformas: reemplazar el archivo con rename está verificado en macOS.
 > Windows, Linux, móvil y Web todavía no; si el rename falla, el archivo anterior se borra

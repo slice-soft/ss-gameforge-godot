@@ -189,7 +189,7 @@ func from_config(cf: ConfigFile, schema_version: int) -> Error:
 			if _defs.has(key):
 				seen[key] = true
 				_adopt_file_value(key, value)
-			elif typeof(value) != TYPE_OBJECT:
+			elif not _contains_object(value):
 				_unknown[key] = value
 	for key in _defs:
 		if not seen.has(key):
@@ -197,6 +197,22 @@ func from_config(cf: ConfigFile, schema_version: int) -> Error:
 			if _previewing:
 				_snapshot[key] = _values[key]
 	return result
+
+
+# True when value is an Object or an Array/Dictionary holding one at any depth.
+static func _contains_object(value: Variant) -> bool:
+	match typeof(value):
+		TYPE_OBJECT:
+			return true
+		TYPE_ARRAY:
+			for item in value:
+				if _contains_object(item):
+					return true
+		TYPE_DICTIONARY:
+			for k in value:
+				if _contains_object(k) or _contains_object(value[k]):
+					return true
+	return false
 
 
 func _store(key: StringName, value: Variant) -> void:
@@ -210,7 +226,7 @@ func _store(key: StringName, value: Variant) -> void:
 func _adopt_file_value(key: StringName, value: Variant) -> void:
 	var def: GFSettingDef = _defs[key]
 	var v: Variant = def.default_value
-	if typeof(value) != TYPE_OBJECT:
+	if not _contains_object(value):
 		var r := def.sanitize(value)
 		if r.ok:
 			v = r.value

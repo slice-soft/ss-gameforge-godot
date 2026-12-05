@@ -26,14 +26,16 @@ static func write(cf: ConfigFile, path: String) -> Error:
 			DirAccess.remove_absolute(tmp)
 		push_error("[GFSettings] Could not write %s (%s)" % [tmp, error_string(err)])
 		return err
-	var backed_up := false
+	var backed_up := true  # nothing to lose when there is no readable file
 	if FileAccess.file_exists(path):
-		var bak_err := DirAccess.copy_absolute(path, path + ".bak")
-		backed_up = bak_err == OK
-		if not backed_up:
-			push_warning("[GFSettings] Could not back up %s (%s)" % [path, error_string(bak_err)])
-	else:
-		backed_up = true  # nothing to lose
+		if _load(path) == null:
+			# Never copy an unreadable file over a good backup.
+			backed_up = false
+		else:
+			var bak_err := DirAccess.copy_absolute(path, path + ".bak")
+			backed_up = bak_err == OK
+			if not backed_up:
+				push_warning("[GFSettings] Could not back up %s (%s)" % [path, error_string(bak_err)])
 	err = DirAccess.rename_absolute(tmp, path)
 	if err != OK and backed_up and FileAccess.file_exists(path):
 		# Some platforms refuse to rename over an existing file. The old content
@@ -45,13 +47,15 @@ static func write(cf: ConfigFile, path: String) -> Error:
 	return err
 
 
-## Reads path. Returns {"status": LoadStatus, "config": ConfigFile or null}.
+## Reads path. Returns {"status": LoadStatus, "config": ConfigFile or null,
+## "source": the file actually read, or ""}. A file with no sections (empty,
+## or zeroed after a power loss) counts as unreadable.
 static func read(path: String) -> Dictionary:
 	var main_exists := FileAccess.file_exists(path)
 	if main_exists:
 		var cf := _load(path)
 		if cf != null:
-			return {"status": LoadStatus.LOADED, "config": cf}
+			return {"status": LoadStatus.LOADED, "config": cf, "source": path}
 		var corrupt := path + ".corrupt"
 		if FileAccess.file_exists(corrupt):
 			DirAccess.remove_absolute(corrupt)
@@ -62,18 +66,20 @@ static func read(path: String) -> Dictionary:
 		var cf := _load(bak)
 		if cf != null:
 			push_warning("[GFSettings] Settings restored from backup: %s" % bak)
-			return {"status": LoadStatus.RESTORED_FROM_BACKUP, "config": cf}
+			return {"status": LoadStatus.RESTORED_FROM_BACKUP, "config": cf, "source": bak}
 	if main_exists:
-		return {"status": LoadStatus.CORRUPT_USING_DEFAULTS, "config": null}
-	return {"status": LoadStatus.NO_FILE, "config": null}
+		return {"status": LoadStatus.CORRUPT_USING_DEFAULTS, "config": null, "source": ""}
+	return {"status": LoadStatus.NO_FILE, "config": null, "source": ""}
 
 
-## Copies path to <path>.v<version>, unless that copy already exists.
-static func preserve_copy(path: String, version: int) -> Error:
+## Copies source (default: path) to <path>.v<version>, unless that copy
+## already exists.
+static func preserve_copy(path: String, version: int, source: String = "") -> Error:
+	var src := source if source != "" else path
 	var dest := "%s.v%d" % [path, version]
-	if FileAccess.file_exists(dest) or not FileAccess.file_exists(path):
+	if FileAccess.file_exists(dest) or not FileAccess.file_exists(src):
 		return OK
-	return DirAccess.copy_absolute(path, dest)
+	return DirAccess.copy_absolute(src, dest)
 
 
 ## Removes path and its .tmp, .bak and .corrupt siblings. .v<N> copies stay.
@@ -85,4 +91,6 @@ static func delete(path: String) -> void:
 
 static func _load(path: String) -> ConfigFile:
 	var cf := ConfigFile.new()
-	return cf if cf.load(path) == OK else null
+	if cf.load(path) != OK or cf.get_sections().is_empty():
+		return null
+	return cf
