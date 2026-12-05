@@ -7,18 +7,36 @@ const _PREFIX := "gw_profile_"
 const _EXT := ".json"
 
 
-## Saves the current player bindings as a named profile.
-static func save(manager: GWInputManager, profile_name: String, base_path: String = "user://") -> void:
-	manager.save_all_profiles(_profile_path(profile_name, base_path))
+## Saves the current player bindings as a named profile. Returns OK, or
+## ERR_INVALID_PARAMETER for a name that is not a valid file name (see
+## is_valid_profile_name()), or the error that stopped the save.
+static func save(manager: GWInputManager, profile_name: String, base_path: String = "user://") -> Error:
+	if not is_valid_profile_name(profile_name):
+		push_error("[GWProfileManager] Invalid profile name: '%s'" % profile_name)
+		return ERR_INVALID_PARAMETER
+	return manager.save_all_profiles(_profile_path(profile_name, base_path))
 
 
 ## Loads a named profile into the manager. Players must exist first.
-static func load_profile(manager: GWInputManager, profile_name: String, base_path: String = "user://") -> void:
-	manager.load_all_profiles(_profile_path(profile_name, base_path))
+## Returns what GWInputManager.load_all_profiles() returns, or
+## ERR_INVALID_PARAMETER for an invalid name.
+static func load_profile(manager: GWInputManager, profile_name: String, base_path: String = "user://") -> Error:
+	if not is_valid_profile_name(profile_name):
+		push_error("[GWProfileManager] Invalid profile name: '%s'" % profile_name)
+		return ERR_INVALID_PARAMETER
+	return manager.load_all_profiles(_profile_path(profile_name, base_path))
+
+
+## True when profile_name can be stored: a plain file name with no path
+## separators or "..", so a profile never lands outside base_path.
+static func is_valid_profile_name(profile_name: String) -> bool:
+	return profile_name.is_valid_filename() and not profile_name.contains("..")
 
 
 ## Returns true if the named profile file exists.
 static func profile_exists(profile_name: String, base_path: String = "user://") -> bool:
+	if not is_valid_profile_name(profile_name):
+		return false
 	return FileAccess.file_exists(_profile_path(profile_name, base_path))
 
 
@@ -40,11 +58,15 @@ static func list_profiles(base_path: String = "user://") -> Array[String]:
 	return result
 
 
-## Deletes a saved profile. Does nothing if the file does not exist.
+## Deletes a saved profile and its backup files. Does nothing if the file
+## does not exist.
 static func delete_profile(profile_name: String, base_path: String = "user://") -> void:
+	if not is_valid_profile_name(profile_name):
+		return
 	var path := _profile_path(profile_name, base_path)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+	for p in [path, path + ".bak", path + ".tmp", path + ".corrupt"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
 
 
 static func _profile_path(profile_name: String, base_path: String) -> String:
