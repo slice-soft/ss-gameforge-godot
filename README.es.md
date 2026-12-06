@@ -155,6 +155,10 @@ de comunidad viven en
 
 ## Comunidad
 
+- 💬 **Preguntas y conversación:** [Discord de Abeki Studio](https://discord.gg/fBY3phPJzV), canal `#support`
+- 🐛 **Bugs, ideas y propuestas:** [abre un issue](https://github.com/slice-soft/ss-gameforge-godot/issues/new/choose)
+- 📜 **Gobernanza** (común a todos los proyectos de SliceSoft):
+
 | Documento | |
 |---|---|
 | [CONTRIBUTING.md](https://github.com/slice-soft/ss-community/blob/main/CONTRIBUTING.md) | Flujo de trabajo, commits y PRs |
