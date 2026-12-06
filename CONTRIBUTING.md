@@ -49,6 +49,4 @@ Recommended validation checklist:
 
 ## Questions
 
-Open a
-[Discussion](https://github.com/slice-soft/ss-gameforge-godot/discussions)
-instead of an issue for questions about implementation details or design direction.
+Ask in `#support` on the [Abeki Studio Discord](https://discord.gg/fBY3phPJzV) instead of opening an issue for questions about implementation details or design direction.
