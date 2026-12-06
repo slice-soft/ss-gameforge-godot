@@ -174,7 +174,7 @@ rules. The shared workflow, commit conventions, and community standards live in
 
 - 💬 **Questions and chat:** [Abeki Studio Discord](https://discord.gg/fBY3phPJzV), channel `#support`
 - 🐛 **Bugs, ideas and proposals:** [open an issue](https://github.com/slice-soft/ss-gameforge-godot/issues/new/choose)
-- 📜 **Governance** (shared by every SliceSoft project):
+- 📜 **Governance:** the rules for every SliceSoft project live in [ss-community](https://github.com/slice-soft/ss-community). Key documents:
 
 | Document | |
 |---|---|
