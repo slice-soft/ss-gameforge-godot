@@ -1,10 +1,19 @@
-<img src="icon.svg" width="128" height="128">
+<p align="center">
+  <a href="https://gameforge.abeki.studio"><img src=".github/assets/banner.png" alt="GameForge, open source addons for Godot 4" width="100%"></a>
+</p>
+
+<p align="center">
+  <a href="https://gameforge.abeki.studio">Website</a> ·
+  <a href="https://docs.gameforge.abeki.studio">Documentation</a> ·
+  <a href="https://github.com/slice-soft/ss-gameforge-godot/releases">Releases</a> ·
+  <a href="https://discord.gg/fBY3phPJzV">Discord</a>
+</p>
 
 # GameForge for Godot
 
 [Versión en Español](README.es.md)
 
-`ss-gameforge-godot` is Slice Soft's reusable toolkit for **Godot Engine 4.x**.
+`ss-gameforge-godot` is the GameForge toolkit by Abeki Studio for **Godot Engine 4.x**.
 It packages practical gameplay and architecture building blocks that can move
 from prototype to production without forcing a rigid project structure.
 
@@ -12,7 +21,6 @@ from prototype to production without forcing a rigid project structure.
 ![Godot](https://img.shields.io/badge/Godot-4.x-478CBF?logo=godotengine&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 ![Made in Colombia](https://img.shields.io/badge/Made%20in-Colombia-FCD116?labelColor=003893)
-[![Sponsor](https://img.shields.io/badge/Sponsor-SliceSoft-003893?logo=github-sponsors&logoColor=green)](https://github.com/sponsors/slice-soft)
 
 ## Philosophy
 
@@ -51,6 +59,8 @@ States are child nodes, and the machine forwards only the callbacks each one def
 state_machine.change_to("Running")
 ```
 
+<img src=".github/assets/state_machine.gif" alt="A character cycling Idle, Run, Jump, Fall and Land" width="560">
+
 ### Toast UI
 Quick feedback helpers with queueing, animations, and theme support.
 
@@ -60,6 +70,8 @@ ToastService.i.success("Level complete")
 ToastService.i.danger("Load error")
 ```
 
+<img src=".github/assets/toast.gif" alt="Info, success and danger toasts, a loader tied to a task and a top-right toast" width="560">
+
 ### Dialogue Manager
 Dialogue orchestration decoupled from presentation. The lines live in a
 `DialogueResource`, so writing content never means touching the view.
@@ -67,6 +79,8 @@ Dialogue orchestration decoupled from presentation. The lines live in a
 ```gdscript
 dialogue_view.play(resource)
 ```
+
+<img src=".github/assets/dialogue.gif" alt="A dialogue box with speakers, then a speech bubble over a character" width="560">
 
 > Early stage: lines play in sequence, with a typewriter reveal and BBCode
 > support. Branching and choices are not implemented yet.
@@ -79,6 +93,8 @@ per-player bindings, runtime rebinding, local co-op and hot-plugged gamepads.
 if GWInputManager.i.is_action_just_pressed("jump"):
 	jump()
 ```
+
+<img src=".github/assets/wired.gif" alt="The ready-made rebind menu remapping Jump and Dash" width="560">
 
 ### Event Bus
 Typed, per-game events: each game extends `EventBus` with its own signals, and
@@ -188,3 +204,5 @@ rules. The shared workflow, commit conventions, and community standards live in
 ## License
 
 MIT. See [LICENSE](./LICENSE).
+
+*Part of [GameForge](https://gameforge.abeki.studio), open source Godot tools by [Abeki Studio](https://abeki.studio). Built by [SliceSoft](https://slicesoft.dev) · [Sponsor SliceSoft](https://github.com/sponsors/slice-soft).*
