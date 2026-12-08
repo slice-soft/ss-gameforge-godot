@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.2.0...ss-gameforge-wired-v2.2.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **wired:** safe profile saves and corrupt-file recovery ([#143](https://github.com/slice-soft/ss-gameforge-godot/issues/143)) ([#146](https://github.com/slice-soft/ss-gameforge-godot/issues/146)) ([31e3f4b](https://github.com/slice-soft/ss-gameforge-godot/commit/31e3f4b672ac7845995241b9f6a3e3bf4a2e66d7))
+
 ## [2.2.0](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.1.1...ss-gameforge-wired-v2.2.0) (2026-12-02)
 
 
