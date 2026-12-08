@@ -419,25 +419,59 @@ func to_dict() -> Dictionary:
 ## Applies serialized bindings and keyboard/any-gamepad flags from a Dictionary
 ## without recreating the player. Gamepad assignments are not restored: device
 ## ids change between sessions. Emits action_rebound for each restored action.
-func apply_dict(d: Dictionary) -> void:
-	accepts_keyboard = d.get("accepts_keyboard", accepts_keyboard)
-	accepts_any_gamepad = d.get("accepts_any_gamepad", accepts_any_gamepad)
-	var saved_actions: Dictionary = d.get("actions", {})
+## Each action is checked whole before it replaces anything: an action whose
+## saved data is malformed keeps its current bindings, and so does a field of
+## the wrong type. Returns the names of the actions that were skipped.
+func apply_dict(d: Dictionary) -> Array[String]:
+	var skipped: Array[String] = []
+	if typeof(d.get("accepts_keyboard")) == TYPE_BOOL:
+		accepts_keyboard = d["accepts_keyboard"]
+	if typeof(d.get("accepts_any_gamepad")) == TYPE_BOOL:
+		accepts_any_gamepad = d["accepts_any_gamepad"]
+	var saved_actions: Variant = d.get("actions", {})
+	if not saved_actions is Dictionary:
+		skipped.assign(actions.keys())
+		return skipped
 	for a_name in saved_actions:
 		if not actions.has(a_name):
+			continue
+		var parsed := _parse_saved_action(saved_actions[a_name])
+		if parsed.is_empty():
+			skipped.append(a_name)
 			continue
 		var action: GWAction = actions[a_name]
 		action.clear_bindings()
 		action.negative_bindings.clear()
-		for b_dict in saved_actions[a_name].get("bindings", []):
-			action.add_binding(GWBinding.from_dict(b_dict))
-		for b_dict in saved_actions[a_name].get("negative_bindings", []):
-			action.set_binding(action.negative_bindings.size(), GWBinding.from_dict(b_dict), true)
+		for b in parsed["bindings"]:
+			action.add_binding(b)
+		for b in parsed["negative_bindings"]:
+			action.set_binding(action.negative_bindings.size(), b, true)
 		_held.erase(a_name)
 		action_rebound.emit(a_name)
+	return skipped
 
 
 # --- Private ---
+
+# Saved action data -> {"bindings": [...], "negative_bindings": [...]} of
+# GWBinding, or {} when any part of it is malformed.
+static func _parse_saved_action(saved: Variant) -> Dictionary:
+	# to_dict() always writes "bindings": without it the entry is not ours.
+	if not saved is Dictionary or not (saved as Dictionary).has("bindings"):
+		return {}
+	var result := {}
+	for key in ["bindings", "negative_bindings"]:
+		var list: Variant = (saved as Dictionary).get(key, [])
+		if not list is Array:
+			return {}
+		var parsed: Array[GWBinding] = []
+		for b_dict in list:
+			if not GWBinding.is_valid_dict(b_dict):
+				return {}
+			parsed.append(GWBinding.from_dict(b_dict))
+		result[key] = parsed
+	return result
+
 
 func _action_enabled(action: GWAction) -> bool:
 	if action.maps.is_empty():
