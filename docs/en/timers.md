@@ -1,12 +1,12 @@
 # Timers
 
-`GFTimers` holds the short gameplay time windows of one entity: coyote time, jump
-buffer, dash duration and cooldown, invulnerability frames, combo windows. Each window
-is an id with **one source of truth**: you ask it directly instead of keeping a bool
-flag in sync with a `Timer` and a callback.
+`GFTimerWindow` is one short gameplay time window: coyote time, jump buffer, dash
+duration and cooldown, invulnerability frames, combo windows. Each window has **one
+source of truth**: you ask it directly instead of keeping a bool flag in sync with a
+`Timer` and a callback.
 
-Each window is a `GFTimerWindow` child node: its name is the id, and a designer selects
-it in the scene tree to tune its duration. Code says **which** window, never **how long**.
+`GFTimers` groups the windows of one entity. Designers select a window in the scene
+tree to tune it; code says **which** window, never **how long**.
 
 ## When to use
 
@@ -20,10 +20,10 @@ For repeating timers (spawn every N seconds) or one-off delays, Godot's `Timer` 
 ## Setup
 
 1. Add a `GFTimers` node to your character.
-2. Add one `GFTimerWindow` child per window and name it: `Coyote`, `JumpBuffer`,
-   `Dash`, `DashCooldown`. Set its `duration` (seconds) and a `note` for the team.
-3. Optional but recommended: a constants class with the node names, so code gets
-   autocomplete and typos fail at parse time.
+2. Add one `GFTimerWindow` child per window and name it. Set its `duration` (seconds)
+   and a `note` for the team.
+3. In your character script, export one reference per window and assign them in the
+   inspector.
 
 ```
 Hero
@@ -35,83 +35,88 @@ Hero
 ```
 
 ```gdscript
-# hero_timers.gd
-class_name HeroTimers
-const COYOTE := &"Coyote"
-const JUMP_BUFFER := &"JumpBuffer"
-const DASH := &"Dash"
-const DASH_COOLDOWN := &"DashCooldown"
+@export var timers: GFTimers
+@export var coyote: GFTimerWindow
+@export var jump_buffer: GFTimerWindow
+@export var dash: GFTimerWindow
+@export var dash_cooldown: GFTimerWindow
+
+func _ready() -> void:
+	timers.require([coyote, jump_buffer, dash, dash_cooldown])
 ```
 
-The id is the node name, exactly (case included). Renaming a node means updating its
-constant.
+Exported references are kept in sync by the editor: renaming or moving a window does
+not break the code. `require()` makes an unassigned reference fail when the scene
+loads, with one error listing every problem, instead of on the first jump.
 
-## Key API
+## GFTimerWindow
 
-- `start(id, duration = -1) -> bool` opens or restarts a window. `-1` uses the
-  `GFTimerWindow` child's duration; an explicit duration always wins, and works for ids
-  without a child. Fails (`false` + error) only when the id has no duration anywhere.
-- `is_active(id) -> bool` is `true` while the window is open. An id that never started
-  is simply inactive.
-- `consume(id) -> bool` closes an open window and returns `true`; `false` if it was
+- `start(duration = -1)` opens or restarts the window. `-1` uses `duration`; another
+  value is used for this run only.
+- `is_active() -> bool` is `true` while the window is open.
+- `consume() -> bool` closes an open window and returns `true`; `false` if it was
   closed. Made for buffers and one-use windows.
-- `stop(id) -> bool` closes without emitting `timeout`.
-- `time_left(id) -> float`, `get_duration(id) -> float` (`-1` without a child of that
-  name), `get_timer_window(id) -> GFTimerWindow`.
-- `add_time(id, seconds) -> bool` extends an open window; negative values shorten it,
-  and reaching 0 times it out at once.
-- `stop_all()`, `get_active() -> Dictionary[StringName, float]` (for debug overlays).
-- `signal timeout(id)` fires when a window runs out (by time or `add_time`), never on
+- `stop() -> bool` closes without emitting `timed_out`.
+- `time_left() -> float`, and `duration` / `note` as exported properties.
+- `add_time(seconds) -> bool` extends an open window; negative values shorten it, and
+  reaching 0 times it out at once.
+- `signal timed_out` fires when the window runs out (by time or `add_time`), never on
   `stop` or `consume`. The window is already closed, so the handler may restart it.
-- `enable_debug_logging` prints every start, consume, stop and timeout.
 
-Windows count down in physics frames, so input windows are frame-exact, and they stop
-while the tree is paused (they follow the node's `process_mode`). A window started
-during a physics frame does not lose time in that same frame.
+A window counts down in physics frames, so input windows are frame-exact, and only
+while it is open: idle windows cost nothing. It stops while the tree is paused
+(follows its `process_mode`). A window started during a physics frame does not lose
+time in that same frame. A window also works on its own, without `GFTimers`.
+
+## GFTimers
+
+- `require(entries) -> bool` checks window references and ids (see Setup).
+- `signal timeout(id)` fires for any child window that runs out, with its node name.
+- `stop_all()`, `get_active() -> Dictionary[StringName, float]` (for debug overlays).
+- `enable_debug_logging` prints every start, consume, stop and timeout.
+- `get_timer_window(id) -> GFTimerWindow`: the child with that node name.
+- The window operations by node name, for dynamic cases: `start(id, duration = -1)`,
+  `is_active(id)`, `consume(id)`, `stop(id)`, `time_left(id)`, `add_time(id, s)`,
+  `get_duration(id)`. `start(id, duration)` with no child of that name creates one.
+  An unknown id is simply inactive.
+
+Ids are node names, exactly (case included), and are not updated by renames. Prefer
+references; when you use ids, list them in `require()`.
 
 ## Usage
 
 ```gdscript
-@onready var timers: GFTimers = $Timers
-
 func _physics_process(delta: float) -> void:
 	# Walked off a ledge without jumping: open coyote time.
 	if was_on_floor and not is_on_floor() and not jumped:
-		timers.start(HeroTimers.COYOTE)
+		coyote.start()
 
 	# Remember the press for a moment, in case we land right after.
 	if Input.is_action_just_pressed("jump"):
-		timers.start(HeroTimers.JUMP_BUFFER)
+		jump_buffer.start()
 
-	if (is_on_floor() or timers.is_active(HeroTimers.COYOTE)) \
-			and timers.consume(HeroTimers.JUMP_BUFFER):
-		timers.consume(HeroTimers.COYOTE)
+	if (is_on_floor() or coyote.is_active()) and jump_buffer.consume():
+		coyote.consume()
 		jump()
 
 	if Input.is_action_just_pressed("dash") \
-			and not timers.is_active(HeroTimers.DASH) \
-			and not timers.is_active(HeroTimers.DASH_COOLDOWN):
-		timers.start(HeroTimers.DASH)
+			and not dash.is_active() and not dash_cooldown.is_active():
+		dash.start()
 ```
 
 React to the end of a window only when something must happen then:
 
 ```gdscript
 func _ready() -> void:
-	timers.timeout.connect(_on_timer_timeout)
-
-func _on_timer_timeout(id: StringName) -> void:
-	if id == HeroTimers.DASH:
-		timers.start(HeroTimers.DASH_COOLDOWN)
+	dash.timed_out.connect(dash_cooldown.start)
 ```
 
-With a state machine, a `Dash` state can call `timers.start(HeroTimers.DASH_COOLDOWN)`
-in its `end()`.
+With a state machine, a `Dash` state can call `dash_cooldown.start()` in its `end()`.
 
 ## Designers
 
 Everything a designer tunes is in the scene tree: select a window, change `duration`,
 save. No script changes, and Ctrl+Z works. An inherited scene (a faster enemy, say) can
 override a single window. A power-up can use `add_time()` at runtime (for example a
-longer invulnerability). Children that are not a `GFTimerWindow` show an editor warning
-and are ignored.
+longer invulnerability). Children of `GFTimers` that are not a `GFTimerWindow` show an
+editor warning and are ignored.
