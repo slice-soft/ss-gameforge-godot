@@ -510,7 +510,11 @@ if GWInputManager.i.save_all_profiles() != OK:
 
 - **Guardar nunca deja un archivo a medias.** Los datos van primero a
   `<archivo>.tmp` y reemplazan el archivo solo cuando están escritos por
-  completo. El archivo anterior queda como `<archivo>.bak`.
+  completo. El archivo anterior queda como `<archivo>.bak` (un archivo
+  ilegible nunca reemplaza un respaldo bueno). Si la plataforma no deja
+  renombrar encima del archivo anterior, se borra y se reintenta, pero solo
+  cuando el respaldo ya existe. Si falta el archivo, `load_all_profiles()` carga
+  `<archivo>.bak`.
 - **Un archivo dañado se recupera desde el respaldo.** Si el archivo no se
   puede leer (el juego se cerró mientras guardaba, o se editó a mano), se
   renombra a `<archivo>.corrupt` y se carga `<archivo>.bak` en su lugar. Sin un
