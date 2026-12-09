@@ -5,8 +5,8 @@ buffer, dash duration and cooldown, invulnerability frames, combo windows. Each 
 is an id with **one source of truth**: you ask it directly instead of keeping a bool
 flag in sync with a `Timer` and a callback.
 
-Durations live in a `GFTimerSet` resource (`.tres`) that a designer edits in the
-inspector. Code says **which** window, never **how long**.
+Each window is a `GFTimerWindow` child node: its name is the id, and a designer selects
+it in the scene tree to tune its duration. Code says **which** window, never **how long**.
 
 ## When to use
 
@@ -19,32 +19,45 @@ For repeating timers (spawn every N seconds) or one-off delays, Godot's `Timer` 
 
 ## Setup
 
-1. Create a `GFTimerSet` resource (`New Resource → GFTimerSet`), add one `GFTimerDef`
-   per window: `id`, `duration` (seconds) and a `note` for the team.
-2. Add a `GFTimers` node to your character and assign the set to `timer_set`.
-3. Optional but recommended: a constants class with the same ids, so code gets
+1. Add a `GFTimers` node to your character.
+2. Add one `GFTimerWindow` child per window and name it: `Coyote`, `JumpBuffer`,
+   `Dash`, `DashCooldown`. Set its `duration` (seconds) and a `note` for the team.
+3. Optional but recommended: a constants class with the node names, so code gets
    autocomplete and typos fail at parse time.
+
+```
+Hero
+└─ Timers          (GFTimers)
+   ├─ Coyote       (GFTimerWindow)  duration 0.12
+   ├─ JumpBuffer   (GFTimerWindow)  duration 0.15
+   ├─ Dash         (GFTimerWindow)  duration 0.18
+   └─ DashCooldown (GFTimerWindow)  duration 0.6
+```
 
 ```gdscript
 # hero_timers.gd
 class_name HeroTimers
-const COYOTE := &"coyote"
-const JUMP_BUFFER := &"jump_buffer"
-const DASH := &"dash"
-const DASH_COOLDOWN := &"dash_cooldown"
+const COYOTE := &"Coyote"
+const JUMP_BUFFER := &"JumpBuffer"
+const DASH := &"Dash"
+const DASH_COOLDOWN := &"DashCooldown"
 ```
+
+The id is the node name, exactly (case included). Renaming a node means updating its
+constant.
 
 ## Key API
 
-- `start(id, duration = -1) -> bool` opens or restarts a window. `-1` uses the set's
-  duration; an explicit duration always wins. Fails (`false` + error) only when the id
-  has no duration anywhere.
+- `start(id, duration = -1) -> bool` opens or restarts a window. `-1` uses the
+  `GFTimerWindow` child's duration; an explicit duration always wins, and works for ids
+  without a child. Fails (`false` + error) only when the id has no duration anywhere.
 - `is_active(id) -> bool` is `true` while the window is open. An id that never started
   is simply inactive.
 - `consume(id) -> bool` closes an open window and returns `true`; `false` if it was
   closed. Made for buffers and one-use windows.
 - `stop(id) -> bool` closes without emitting `timeout`.
-- `time_left(id) -> float`, `get_duration(id) -> float` (`-1` if not in the set).
+- `time_left(id) -> float`, `get_duration(id) -> float` (`-1` without a child of that
+  name), `get_timer_window(id) -> GFTimerWindow`.
 - `add_time(id, seconds) -> bool` extends an open window; negative values shorten it,
   and reaching 0 times it out at once.
 - `stop_all()`, `get_active() -> Dictionary[StringName, float]` (for debug overlays).
@@ -97,7 +110,8 @@ in its `end()`.
 
 ## Designers
 
-Everything a designer tunes is in the `.tres`: open it, change `duration`, save. No
-script changes. A power-up can use `add_time()` at runtime (for example a longer
-invulnerability), without touching the set. Duplicated or empty ids in a set print a
-warning when the node is ready.
+Everything a designer tunes is in the scene tree: select a window, change `duration`,
+save. No script changes, and Ctrl+Z works. An inherited scene (a faster enemy, say) can
+override a single window. A power-up can use `add_time()` at runtime (for example a
+longer invulnerability). Children that are not a `GFTimerWindow` show an editor warning
+and are ignored.

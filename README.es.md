@@ -118,8 +118,8 @@ GFSettings.i.begin_preview(10.0)  # "¿Mantener estos ajustes de pantalla?"
 
 ### Timers
 Ventanas de tiempo de gameplay (coyote time, buffer de salto, cooldowns) con una sola
-fuente de verdad por ventana. Las duraciones viven en un `.tres` que editan los
-diseñadores; el código solo nombra la ventana.
+fuente de verdad por ventana. Cada ventana es un nodo hijo que los diseñadores ajustan
+en el árbol de escena; el código solo la nombra.
 
 ```gdscript
 timers.start(HeroTimers.COYOTE)

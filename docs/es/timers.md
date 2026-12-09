@@ -5,8 +5,9 @@ salto, duración y cooldown del dash, frames de invencibilidad, ventanas de comb
 ventana es un id con **una sola fuente de verdad**: le preguntas directo, en lugar de
 mantener un flag sincronizado con un `Timer` y un callback.
 
-Las duraciones viven en un recurso `GFTimerSet` (`.tres`) que un diseñador edita en el
-inspector. El código dice **qué** ventana, nunca **cuánto** dura.
+Cada ventana es un nodo hijo `GFTimerWindow`: su nombre es el id, y un diseñador lo
+selecciona en el árbol de escena para ajustar su duración. El código dice **qué**
+ventana, nunca **cuánto** dura.
 
 ## Cuándo usarlo
 
@@ -19,32 +20,45 @@ Para timers que se repiten (spawn cada N segundos) o esperas sueltas, `Timer` y
 
 ## Configuración
 
-1. Crea un recurso `GFTimerSet` (`Nuevo recurso → GFTimerSet`) y agrega un `GFTimerDef`
-   por ventana: `id`, `duration` (segundos) y una `note` para el equipo.
-2. Agrega un nodo `GFTimers` a tu personaje y asigna el set en `timer_set`.
-3. Opcional pero recomendado: una clase de constantes con los mismos ids, para tener
-   autocompletado y que un error de escritura falle al compilar.
+1. Agrega un nodo `GFTimers` a tu personaje.
+2. Agrega un hijo `GFTimerWindow` por ventana y ponle nombre: `Coyote`, `JumpBuffer`,
+   `Dash`, `DashCooldown`. Configura su `duration` (segundos) y una `note` para el equipo.
+3. Opcional pero recomendado: una clase de constantes con los nombres de los nodos, para
+   tener autocompletado y que un error de escritura falle al compilar.
+
+```
+Hero
+└─ Timers          (GFTimers)
+   ├─ Coyote       (GFTimerWindow)  duration 0.12
+   ├─ JumpBuffer   (GFTimerWindow)  duration 0.15
+   ├─ Dash         (GFTimerWindow)  duration 0.18
+   └─ DashCooldown (GFTimerWindow)  duration 0.6
+```
 
 ```gdscript
 # hero_timers.gd
 class_name HeroTimers
-const COYOTE := &"coyote"
-const JUMP_BUFFER := &"jump_buffer"
-const DASH := &"dash"
-const DASH_COOLDOWN := &"dash_cooldown"
+const COYOTE := &"Coyote"
+const JUMP_BUFFER := &"JumpBuffer"
+const DASH := &"Dash"
+const DASH_COOLDOWN := &"DashCooldown"
 ```
+
+El id es el nombre del nodo, exacto (mayúsculas incluidas). Si renombras un nodo,
+actualiza su constante.
 
 ## API principal
 
 - `start(id, duration = -1) -> bool` abre o reinicia una ventana. `-1` usa la duración
-  del set; una duración explícita siempre gana. Solo falla (`false` + error) si el id no
-  tiene duración en ningún lado.
+  del hijo `GFTimerWindow`; una duración explícita siempre gana, y sirve para ids sin
+  hijo. Solo falla (`false` + error) si el id no tiene duración en ningún lado.
 - `is_active(id) -> bool` es `true` mientras la ventana está abierta. Un id que nunca
   arrancó simplemente está inactivo.
 - `consume(id) -> bool` cierra una ventana abierta y devuelve `true`; `false` si estaba
   cerrada. Pensado para buffers y ventanas de un solo uso.
 - `stop(id) -> bool` cierra sin emitir `timeout`.
-- `time_left(id) -> float`, `get_duration(id) -> float` (`-1` si no está en el set).
+- `time_left(id) -> float`, `get_duration(id) -> float` (`-1` si no hay hijo con ese
+  nombre), `get_timer_window(id) -> GFTimerWindow`.
 - `add_time(id, seconds) -> bool` alarga una ventana abierta; con valores negativos la
   acorta, y si llega a 0 termina en el acto.
 - `stop_all()`, `get_active() -> Dictionary[StringName, float]` (para overlays de debug).
@@ -98,7 +112,8 @@ Con una máquina de estados, un estado `Dash` puede llamar
 
 ## Diseñadores
 
-Todo lo que un diseñador ajusta está en el `.tres`: lo abre, cambia `duration` y guarda.
-Sin tocar scripts. Un power-up puede usar `add_time()` en runtime (por ejemplo, una
-invencibilidad más larga) sin tocar el set. Los ids duplicados o vacíos en un set
-imprimen un warning cuando el nodo está listo.
+Todo lo que un diseñador ajusta está en el árbol de escena: selecciona una ventana,
+cambia `duration` y guarda. Sin tocar scripts, y Ctrl+Z funciona. Una escena heredada
+(un enemigo más rápido, por ejemplo) puede cambiar una sola ventana. Un power-up puede
+usar `add_time()` en runtime (por ejemplo, una invencibilidad más larga). Los hijos que
+no son `GFTimerWindow` muestran un warning en el editor y se ignoran.
