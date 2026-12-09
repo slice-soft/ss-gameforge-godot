@@ -1,6 +1,6 @@
 # ss-gameforge-timers: design
 
-Issue: #167 · Status: approved 2026-12-09 (short design)
+Issue: #167, #170 · Status: approved 2026-12-09 (short design)
 
 ## Intent
 
