@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-rc.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.1...ss-gameforge-timers-v0.1.0-rc.2) (2026-12-09)
+
+
+### Features
+
+* **timers:** GFTimerWindow child nodes instead of a GFTimerSet resource ([#170](https://github.com/slice-soft/ss-gameforge-godot/issues/170)) ([#171](https://github.com/slice-soft/ss-gameforge-godot/issues/171)) ([9c0ea30](https://github.com/slice-soft/ss-gameforge-godot/commit/9c0ea30b089452182d6fbb9f31524a23113b6ec3))
+
 ## 0.1.0-rc.1 (2026-12-09)
 
 
