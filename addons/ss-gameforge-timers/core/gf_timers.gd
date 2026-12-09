@@ -1,9 +1,10 @@
 ## Gameplay time windows for one entity: coyote time, jump buffer, cooldowns...
 ##
-## Each window is an id with one source of truth: ask it directly instead of
+## Each window is a GFTimerWindow child: its node name is the id and designers
+## tune its duration in the inspector. Code asks the window directly instead of
 ## mirroring it in a bool flag.
 ## [codeblock]
-## timers.start(HeroTimers.COYOTE)               # duration from the GFTimerSet
+## timers.start(HeroTimers.COYOTE)               # duration from the Coyote child
 ## if want_jump and timers.consume(HeroTimers.COYOTE):
 ##     jump()                                     # was open; now closed
 ## if not timers.is_active(HeroTimers.DASH_COOLDOWN):
@@ -11,14 +12,14 @@
 ## [/codeblock]
 ## Windows count down in physics frames and stop while the tree is paused
 ## (follow this node's process_mode).
+@tool
+@icon("res://addons/ss-gameforge-timers/icons/gf_timers.svg")
 class_name GFTimers
 extends Node
 
 ## A window reached 0 (by time or by add_time). Not emitted by stop() or consume().
 signal timeout(id: StringName)
 
-## Durations for start(id). Designers edit this resource.
-@export var timer_set: GFTimerSet
 ## Prints start, consume, stop and timeout of every window (debug builds only).
 @export var enable_debug_logging: bool = false
 
@@ -32,10 +33,24 @@ var _started_frame: Dictionary[StringName, int] = {}
 
 
 func _ready() -> void:
-	if timer_set != null:
-		for bad in timer_set.problems():
-			push_warning("[GFTimers] %s: timer id '%s' is empty or duplicated in %s"
-				% [_host_name(), bad, timer_set.resource_path])
+	if Engine.is_editor_hint():
+		set_physics_process(false)
+		child_order_changed.connect(update_configuration_warnings)
+		return
+	for child in get_children():
+		if not child is GFTimerWindow:
+			push_warning("[GFTimers] %s: child '%s' is not a GFTimerWindow and is ignored"
+				% [_host_name(), child.name])
+
+
+func _get_configuration_warnings() -> PackedStringArray:
+	var out := PackedStringArray()
+	for child in get_children():
+		if not child is GFTimerWindow:
+			out.append("'%s' is not a GFTimerWindow and is ignored." % child.name)
+	if get_child_count() == 0:
+		out.append("Add a GFTimerWindow child per time window (its name is the id).")
+	return out
 
 
 func _physics_process(delta: float) -> void:
@@ -53,13 +68,13 @@ func _physics_process(delta: float) -> void:
 		_finish(id)
 
 
-## Opens (or restarts) the window `id`. duration < 0 uses the GFTimerSet value.
+## Opens (or restarts) the window `id`. duration < 0 uses the GFTimerWindow child.
 ## Returns false when the id has no duration anywhere.
 func start(id: StringName, duration: float = -1.0) -> bool:
 	if duration < 0.0:
 		duration = get_duration(id)
 		if duration < 0.0:
-			push_error("[GFTimers] %s: no duration for '%s' (add it to the timer_set or pass one)"
+			push_error("[GFTimers] %s: no duration for '%s' (add a GFTimerWindow child named so, or pass one)"
 				% [_host_name(), id])
 			return false
 	if duration == 0.0:
@@ -114,12 +129,15 @@ func add_time(id: StringName, seconds: float) -> bool:
 	return true
 
 
-## Duration configured in the GFTimerSet, or -1 if the id is not there.
+## Duration of the GFTimerWindow child named `id`, or -1 if there is none.
 func get_duration(id: StringName) -> float:
-	if timer_set == null:
-		return -1.0
-	var def := timer_set.find(id)
-	return def.duration if def != null else -1.0
+	var w := get_timer_window(id)
+	return w.duration if w != null else -1.0
+
+
+## The GFTimerWindow child named `id`, or null.
+func get_timer_window(id: StringName) -> GFTimerWindow:
+	return get_node_or_null(NodePath(String(id))) as GFTimerWindow
 
 
 ## Closes every window without emitting timeout.
