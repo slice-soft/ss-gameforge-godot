@@ -118,7 +118,7 @@ GFSettings.i.begin_preview(10.0)  # "Keep these display settings?"
 
 ### Timers
 Gameplay time windows (coyote time, jump buffer, cooldowns) with one source of truth
-per window. Durations live in a `.tres` that designers edit; code only names the window.
+per window. Each window is a child node designers tune in the scene tree; code only names it.
 
 ```gdscript
 timers.start(HeroTimers.COYOTE)
