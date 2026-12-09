@@ -122,8 +122,9 @@ fuente de verdad por ventana. Cada ventana es un nodo hijo que los diseñadores 
 en el árbol de escena; el código solo la nombra.
 
 ```gdscript
-timers.start(HeroTimers.COYOTE)
-if want_jump and timers.consume(HeroTimers.COYOTE): jump()
+@export var coyote: GFTimerWindow   # referencia que sobrevive a renombrar
+coyote.start()
+if want_jump and coyote.consume(): jump()
 ```
 
 ## Documentación

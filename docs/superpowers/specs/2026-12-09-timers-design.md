@@ -1,6 +1,6 @@
 # ss-gameforge-timers: design
 
-Issue: #167, #170 · Status: approved 2026-12-09 (short design)
+Issue: #167, #170, #173 · Status: approved 2026-12-09 (short design)
 
 ## Intent
 
@@ -31,20 +31,25 @@ durations owned by designers in the scene tree.
 
 ## Decisions
 
-- Internal countdown: `Dictionary[StringName, float]` decremented in `_physics_process`
-  (frame-exact for input windows, cheap with hundreds of ids, respects tree pause).
+- Countdown lives in each `GFTimerWindow` (`_physics_process`, enabled only while open:
+  frame-exact for input windows, idle windows cost nothing, respects tree pause).
+- #173: code holds exported `GFTimerWindow` references (rename/move-safe) and calls
+  `start/consume/is_active/stop/time_left/add_time` on them; `timed_out` signal per
+  window. The by-name API on `GFTimers` stays for dynamic cases (`start(id, d)` creates
+  a missing child). `GFTimers.require(entries)` checks refs and ids at load time and
+  reports all problems in one error. A window works without `GFTimers`.
 - A window started during a physics frame is not decremented in that same frame, so it
   lasts its full duration regardless of node order.
 - `start(id, duration = -1)`: -1 reads the child window. Unknown id without explicit duration is
   an error (`push_error`, returns false). Explicit duration always wins.
 - Queries on an id that never started return inactive / 0, no error.
-- Ids are `StringName`; recommended pattern is a constants class per entity
-  (`HeroTimers.COYOTE`) mirroring the child node names.
+- Ids are node names (`StringName`) and do not follow renames; references are the
+  recommended path, ids go in `require()`.
 - Timeouts are collected, removed, then emitted, so a handler may restart the window.
 - Naming follows newer addons: `GFTimers`, `GFTimerWindow`. The lookup is
   `get_timer_window()` (`get_window()` is taken by `Node`).
-- Both scripts are `@tool` only for editor warnings (non-window children, window outside
-  `GFTimers`); nothing counts in the editor.
+- `GFTimers` is `@tool` only for editor warnings (non-window children, no children);
+  nothing counts in the editor.
 
 ## Approaches considered
 

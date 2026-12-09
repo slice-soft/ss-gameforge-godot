@@ -121,8 +121,9 @@ Gameplay time windows (coyote time, jump buffer, cooldowns) with one source of t
 per window. Each window is a child node designers tune in the scene tree; code only names it.
 
 ```gdscript
-timers.start(HeroTimers.COYOTE)
-if want_jump and timers.consume(HeroTimers.COYOTE): jump()
+@export var coyote: GFTimerWindow   # rename-safe reference
+coyote.start()
+if want_jump and coyote.consume(): jump()
 ```
 
 ## Documentation
