@@ -387,6 +387,11 @@ eje: su lado positivo y su lado negativo, nombrados con `positive_name` /
 - **Reset to defaults** restaura los bindings por defecto de este jugador.
 - **Back**, o `ui_cancel`, emite `closed`. Qué pasa después lo decides tú.
 
+El menú refleja los cambios hechos desde fuera mientras está abierto:
+`load_all_profiles()`, un reset llamado por tu código, o `set_binding()` /
+`remove_binding()` / `apply_dict()` sobre su jugador. Se reconstruye una vez por
+frame y mantiene el foco en la misma ranura.
+
 Ocultar el menú cancela una captura en curso. Solo ofrece la primera ranura
 vacía de cada acción (los bindings se llenan en orden) y oculta las acciones con
 `allow_rebind = false`, salvo que actives `show_locked_actions`.

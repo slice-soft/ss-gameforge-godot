@@ -125,6 +125,8 @@ var _previous: GWBinding
 var _captured: GWBinding
 var _shown_family := -2
 var _timer: Timer
+var _watched_player: GWPlayer
+var _external_refresh_queued := false
 
 
 func _ready() -> void:
@@ -151,6 +153,7 @@ func refresh() -> void:
 	_listening_button = null
 	_shown_family = _family()
 	var player := _player()
+	_watch_player(player)
 	if player == null:
 		_set_status("")
 		return
@@ -430,7 +433,10 @@ func _refresh_family() -> void:
 
 
 func _on_binding_remapped(pid: int, action_name: String) -> void:
-	if pid != player_id or not is_listening():
+	if pid != player_id:
+		return
+	if not is_listening():
+		_queue_external_refresh()
 		return
 	var info: Dictionary = _slot_info[_listening_button]
 	if info["action"] != action_name:
@@ -468,6 +474,46 @@ func _on_binding_remapped(pid: int, action_name: String) -> void:
 			ConflictPolicy.ALLOW: conflict_text,
 		}[conflict_policy]
 		_set_status(tr(text) % ", ".join(names))
+
+
+# Bindings changed outside a listen started here (load_all_profiles, a reset or
+# set_binding called by the game, apply_dict): show them. A load remaps every
+# action, so the rebuild is deferred and coalesced to one per frame.
+func _queue_external_refresh() -> void:
+	if _external_refresh_queued or not is_node_ready():
+		return
+	_external_refresh_queued = true
+	_external_refresh.call_deferred()
+
+
+func _external_refresh() -> void:
+	_external_refresh_queued = false
+	if is_listening() or not is_inside_tree():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	var info: Dictionary = _slot_info.get(focused, {})
+	refresh()
+	if not info.is_empty():
+		_focus_slot(info)
+	elif focused != null and is_instance_valid(focused) and focused.is_inside_tree():
+		focused.grab_focus()
+
+
+# GWPlayer.set_binding/remove_binding/apply_dict emit action_rebound on the
+# player, not binding_remapped on the manager, so the shown player is watched too.
+func _watch_player(player: GWPlayer) -> void:
+	if player == _watched_player:
+		return
+	if _watched_player != null and is_instance_valid(_watched_player) and _watched_player.action_rebound.is_connected(_on_player_action_rebound):
+		_watched_player.action_rebound.disconnect(_on_player_action_rebound)
+	_watched_player = player
+	if player != null:
+		player.action_rebound.connect(_on_player_action_rebound)
+
+
+func _on_player_action_rebound(_action_name: String) -> void:
+	if not is_listening():
+		_queue_external_refresh()
 
 
 func _in_shown_maps(action: GWAction) -> bool:

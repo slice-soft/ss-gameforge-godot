@@ -374,6 +374,11 @@ axis: its positive and negative side, named by `positive_name` /
 - **Reset to defaults** restores this player's template bindings.
 - **Back**, or `ui_cancel`, emits `closed`. What happens next is up to you.
 
+The menu follows changes made elsewhere while it is open: `load_all_profiles()`,
+a reset called by your code, or `set_binding()` / `remove_binding()` /
+`apply_dict()` on its player. It rebuilds once per frame and keeps focus on
+the same slot.
+
 Hiding the menu cancels a capture in progress. It only offers the first empty
 slot of an action (bindings fill in order) and hides actions with
 `allow_rebind = false` unless `show_locked_actions` is on.
