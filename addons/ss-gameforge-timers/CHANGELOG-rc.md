@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.2...ss-gameforge-timers-v0.1.0-rc.3) (2026-12-09)
+
+
+### Features
+
+* **timers:** window references with timed_out, and GFTimers.require() ([#173](https://github.com/slice-soft/ss-gameforge-godot/issues/173)) ([#174](https://github.com/slice-soft/ss-gameforge-godot/issues/174)) ([337e553](https://github.com/slice-soft/ss-gameforge-godot/commit/337e553088aae759114fc49f308a82174f5d40fa))
+
 ## [0.1.0-rc.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.1...ss-gameforge-timers-v0.1.0-rc.2) (2026-12-09)
 
 
