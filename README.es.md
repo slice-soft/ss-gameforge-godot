@@ -38,6 +38,7 @@ GameForge sigue una línea simple:
 - `ss-gameforge-settings`
 - `ss-gameforge-singleton`
 - `ss-gameforge-state-machine`
+- `ss-gameforge-timers`
 - `ss-gameforge-toast`
 - `ss-gameforge-wired`
 
@@ -115,6 +116,16 @@ GFSettings.i.set_value(&"audio/master", 0.8)
 GFSettings.i.begin_preview(10.0)  # "¿Mantener estos ajustes de pantalla?"
 ```
 
+### Timers
+Ventanas de tiempo de gameplay (coyote time, buffer de salto, cooldowns) con una sola
+fuente de verdad por ventana. Las duraciones viven en un `.tres` que editan los
+diseñadores; el código solo nombra la ventana.
+
+```gdscript
+timers.start(HeroTimers.COYOTE)
+if want_jump and timers.consume(HeroTimers.COYOTE): jump()
+```
+
 ## Documentación
 
 Cada addon tiene su página de referencia en ambos idiomas:
@@ -128,6 +139,7 @@ Cada addon tiene su página de referencia en ambos idiomas:
 | `ss-gameforge-wired` | [Wired](docs/es/wired.md) | [Wired](docs/en/wired.md) |
 | `ss-gameforge-event-bus` | [Event Bus](docs/es/event-bus.md) | [Event Bus](docs/en/event-bus.md) |
 | `ss-gameforge-settings` | [Settings](docs/es/settings.md) | [Settings](docs/en/settings.md) |
+| `ss-gameforge-timers` | [Timers](docs/es/timers.md) | [Timers](docs/en/timers.md) |
 
 ## Primeros pasos
 

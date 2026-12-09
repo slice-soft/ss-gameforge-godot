@@ -5,5 +5,6 @@
   "addons/ss-gameforge-toast": "1.2.1",
   "addons/ss-gameforge-wired": "2.2.1",
   "addons/ss-gameforge-event-bus": "0.1.1",
-  "addons/ss-gameforge-settings": "0.1.0"
+  "addons/ss-gameforge-settings": "0.1.0",
+  "addons/ss-gameforge-timers": "0.0.0"
 }
