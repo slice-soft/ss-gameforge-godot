@@ -578,7 +578,10 @@ func get_unassigned_gamepads() -> Array:
 ## Saves all player binding profiles to a JSON file. The data goes to
 ## <path>.tmp first and replaces the file only once it is fully written; the
 ## previous file is kept as <path>.bak. A crash mid-save never leaves a
-## half-written profile. Returns OK, or the error that stopped the save.
+## half-written profile. Where renaming over an existing file fails, the old
+## file is removed and the rename retried, but only once the backup exists.
+## A file missing after a crash at that point is loaded from <path>.bak (see
+## load_all_profiles()). Returns OK, or the error that stopped the save.
 func save_all_profiles(path: String = DEFAULT_SAVE_PATH) -> Error:
 	var players_data: Dictionary = {}
 	for player_id in players:
@@ -598,14 +601,32 @@ func save_all_profiles(path: String = DEFAULT_SAVE_PATH) -> Error:
 		write_err = write_err if write_err != OK else ERR_FILE_CANT_WRITE
 		push_error("[GWInputManager] Could not finish writing: %s (%s)" % [tmp, error_string(write_err)])
 		return write_err
+	var backed_up := true  # nothing to lose when there is no file yet
 	if FileAccess.file_exists(path):
-		var bak_err := DirAccess.copy_absolute(path, path + ".bak")
-		if bak_err != OK:
-			push_warning("[GWInputManager] Could not back up %s (%s)" % [path, error_string(bak_err)])
-	var swap_err := DirAccess.rename_absolute(tmp, path)
+		if _read_profiles(path) == null:
+			# Never copy an unreadable file over a good backup.
+			backed_up = false
+		else:
+			var bak_err := DirAccess.copy_absolute(path, path + ".bak")
+			backed_up = bak_err == OK
+			if not backed_up:
+				push_warning("[GWInputManager] Could not back up %s (%s)" % [path, error_string(bak_err)])
+	var swap_err := _rename_file(tmp, path)
+	if swap_err != OK and backed_up and FileAccess.file_exists(path):
+		# Some platforms refuse to rename over an existing file. The old content
+		# is safe in .bak, so remove it and try once more. Without a backup the
+		# current file may be the only good copy, so it is never removed.
+		DirAccess.remove_absolute(path)
+		swap_err = _rename_file(tmp, path)
 	if swap_err != OK:
+		DirAccess.remove_absolute(tmp)
 		push_error("[GWInputManager] Could not replace %s (%s)" % [path, error_string(swap_err)])
 	return swap_err
+
+
+# The rename step of save_all_profiles(), separate so tests can make it fail.
+func _rename_file(from: String, to: String) -> Error:
+	return DirAccess.rename_absolute(from, to)
 
 
 ## Loads player binding profiles from a JSON file. Only applies bindings to

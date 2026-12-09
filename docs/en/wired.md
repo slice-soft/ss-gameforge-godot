@@ -495,7 +495,10 @@ if GWInputManager.i.save_all_profiles() != OK:
 
 - **Saves never leave a half-written file.** The data goes to `<file>.tmp`
   first and replaces the file only once it is fully written. The previous file
-  is kept as `<file>.bak`.
+  is kept as `<file>.bak` (an unreadable file never overwrites a good backup).
+  Where the platform refuses to rename over the old file, it is removed and the
+  rename retried, but only once the backup exists. If the file is missing,
+  `load_all_profiles()` loads `<file>.bak`.
 - **A corrupt file is recovered from the backup.** If the file cannot be read
   (the game crashed mid-save, or it was edited by hand), it is renamed to
   `<file>.corrupt` and `<file>.bak` is loaded instead. With no usable backup the
