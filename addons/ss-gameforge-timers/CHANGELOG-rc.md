@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.0-rc.5](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.4...ss-gameforge-timers-v0.1.0-rc.5) (2026-12-10)
+
+
+### Bug Fixes
+
+* **timers:** require_exports checks exports typed with a GFTimerWindow subclass ([#180](https://github.com/slice-soft/ss-gameforge-godot/issues/180)) ([b2898d9](https://github.com/slice-soft/ss-gameforge-godot/commit/b2898d92b3fe30a7a36ca4937900222f53919a11))
+* **timers:** require_exports checks exports typed with a GFTimerWindow subclass ([#180](https://github.com/slice-soft/ss-gameforge-godot/issues/180)) ([b2898d9](https://github.com/slice-soft/ss-gameforge-godot/commit/b2898d92b3fe30a7a36ca4937900222f53919a11))
+
 ## [0.1.0-rc.4](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.3...ss-gameforge-timers-v0.1.0-rc.4) (2026-12-10)
 
 
