@@ -119,6 +119,7 @@ GFSettings.i.begin_preview(10.0)  # "Keep these display settings?"
 ### Timers
 Gameplay time windows (coyote time, jump buffer, cooldowns) with one source of truth
 per window. Each window is a child node designers tune in the scene tree; code only names it.
+`GFTimerOverlay` shows the open windows while the game runs.
 
 ```gdscript
 @export var coyote: GFTimerWindow   # rename-safe reference

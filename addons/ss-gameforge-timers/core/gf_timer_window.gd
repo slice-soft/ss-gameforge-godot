@@ -22,18 +22,26 @@ signal timed_out
 
 ## Float slack so 6 x (1/60) closes a 0.1s window on frame 6, not 7.
 const EPSILON := 0.0001
+## Every window joins this group at runtime (GFTimerOverlay lists it).
+const GROUP := &"gf_timer_windows"
 
 ## Seconds the window stays open after start().
 @export_range(0.0, 600.0, 0.01, "or_greater", "suffix:s") var duration: float = 0.1
 ## Free text for the team: what this window does in the game.
 @export_multiline var note: String = ""
+## Prints start, consume, stop and timeout of this window (debug builds only).
+## Under a GFTimers parent, its enable_debug_logging also turns this on.
+@export var enable_debug_logging: bool = false
 
 var _left := 0.0
+# Seconds of the current run (duration, or start()'s override). Read by GFTimerOverlay.
+var _run_duration := 0.0
 # Physics frame of the last start(); that frame does not count down.
 var _started_frame := -1
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	set_physics_process(false)
 
 
@@ -54,6 +62,7 @@ func start(p_duration: float = -1.0) -> void:
 		_finish()
 		return
 	_left = d
+	_run_duration = d
 	_started_frame = Engine.get_physics_frames()
 	set_physics_process(true)
 	_log("start %.3fs" % d)
@@ -114,7 +123,17 @@ func _finish() -> void:
 		group.timeout.emit(StringName(name))
 
 
+## "Host/Window": the entity that owns the window, then the window name.
+func get_debug_label() -> String:
+	var host := get_parent()
+	if host is GFTimers:
+		host = host.get_parent()
+	return "%s/%s" % [host.name, name] if host != null else String(name)
+
+
 func _log(msg: String) -> void:
 	var group := get_parent() as GFTimers
-	if group != null:
+	if group != null and group.enable_debug_logging:
 		group._log("%s %s" % [name, msg])
+	elif enable_debug_logging and OS.is_debug_build():
+		print("[GFTimerWindow] %s: %s" % [get_debug_label(), msg])

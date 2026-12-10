@@ -5,8 +5,12 @@ duration and cooldown, invulnerability frames, combo windows. Each window has **
 source of truth**: you ask it directly instead of keeping a bool flag in sync with a
 `Timer` and a callback.
 
-`GFTimers` groups the windows of one entity. Designers select a window in the scene
-tree to tune it; code says **which** window, never **how long**.
+`GFTimers` groups the windows of one entity. `GFTimerOverlay` shows the open windows
+while the game runs.
+
+The split of work: a programmer places the windows and wires them in code; a designer
+tunes each `duration` in the inspector and checks it in-game with the overlay. Code says
+**which** window, never **how long**.
 
 ## When to use
 
@@ -42,12 +46,13 @@ Hero
 @export var dash_cooldown: GFTimerWindow
 
 func _ready() -> void:
-	timers.require([coyote, jump_buffer, dash, dash_cooldown])
+	GFTimers.require_exports(self)
 ```
 
 Exported references are kept in sync by the editor: renaming or moving a window does
-not break the code. `require()` makes an unassigned reference fail when the scene
-loads, with one error listing every problem, instead of on the first jump.
+not break the code. `require_exports(self)` checks every exported `GFTimerWindow` of the
+script, so an unassigned one fails when the scene loads, with one error listing all of
+them, instead of on the first jump. A new export is checked without touching that line.
 
 ## GFTimerWindow
 
@@ -60,6 +65,9 @@ loads, with one error listing every problem, instead of on the first jump.
 - `time_left() -> float`, and `duration` / `note` as exported properties.
 - `add_time(seconds) -> bool` extends an open window; negative values shorten it, and
   reaching 0 times it out at once.
+- `enable_debug_logging` prints this window's start, consume, stop and timeout (debug
+  builds). Under a `GFTimers` parent, either flag turns it on.
+- `get_debug_label() -> String`: `Host/Window`, as the overlay and the logs show it.
 - `signal timed_out` fires when the window runs out (by time or `add_time`), never on
   `stop` or `consume`. The window is already closed, so the handler may restart it.
 
@@ -70,7 +78,10 @@ time in that same frame. A window also works on its own, without `GFTimers`.
 
 ## GFTimers
 
-- `require(entries) -> bool` checks window references and ids (see Setup).
+- `GFTimers.require_exports(node, optional = []) -> bool` (static) checks that every
+  exported `GFTimerWindow` of `node` is assigned (see Setup). `optional` names exports
+  that may stay empty. It also works for standalone windows.
+- `require(entries) -> bool` checks a list of window references and ids.
 - `signal timeout(id)` fires for any child window that runs out, with its node name.
 - `stop_all()`, `get_active() -> Dictionary[StringName, float]` (for debug overlays).
 - `enable_debug_logging` prints every start, consume, stop and timeout.
@@ -113,10 +124,23 @@ func _ready() -> void:
 
 With a state machine, a `Dash` state can call `dash_cooldown.start()` in its `end()`.
 
+## GFTimerOverlay
+
+A `CanvasLayer` that lists the open windows while the game runs: `Host/Window`,
+seconds left / duration of that run, and a bar. Add it to the main scene, or to a test
+scene, and run; it needs no code.
+
+- `show_inactive`: also list closed windows.
+- `toggle_action`: an input action that shows and hides it (empty: always visible).
+- `show_in_release`: keep it in release exports (off by default: debug builds only).
+- `screen_offset`, `font_size`.
+
+It draws on top (`layer` 128) and ignores the mouse.
+
 ## Designers
 
 Everything a designer tunes is in the scene tree: select a window, change `duration`,
-save. No script changes, and Ctrl+Z works. An inherited scene (a faster enemy, say) can
+save, and run with a `GFTimerOverlay` to see it. No script changes, and Ctrl+Z works. An inherited scene (a faster enemy, say) can
 override a single window. A power-up can use `add_time()` at runtime (for example a
 longer invulnerability). Children of `GFTimers` that are not a `GFTimerWindow` show an
 editor warning and are ignored.

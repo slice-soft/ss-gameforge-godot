@@ -5,9 +5,12 @@ salto, duración y cooldown del dash, frames de invencibilidad, ventanas de comb
 ventana tiene **una sola fuente de verdad**: le preguntas directo, en lugar de mantener
 un flag sincronizado con un `Timer` y un callback.
 
-`GFTimers` agrupa las ventanas de una entidad. Los diseñadores seleccionan una ventana
-en el árbol de escena para ajustarla; el código dice **qué** ventana, nunca **cuánto**
-dura.
+`GFTimers` agrupa las ventanas de una entidad. `GFTimerOverlay` muestra las ventanas
+abiertas mientras corre el juego.
+
+El reparto del trabajo: un programador coloca las ventanas y las conecta en código; un
+diseñador ajusta cada `duration` en el inspector y lo comprueba en el juego con el
+overlay. El código dice **qué** ventana, nunca **cuánto** dura.
 
 ## Cuándo usarlo
 
@@ -43,13 +46,13 @@ Hero
 @export var dash_cooldown: GFTimerWindow
 
 func _ready() -> void:
-	timers.require([coyote, jump_buffer, dash, dash_cooldown])
+	GFTimers.require_exports(self)
 ```
 
 El editor mantiene sincronizadas las referencias exportadas: renombrar o mover una
-ventana no rompe el código. `require()` hace que una referencia sin asignar falle al
-cargar la escena, con un solo error que lista todos los problemas, y no en el primer
-salto.
+ventana no rompe el código. `require_exports(self)` revisa cada `GFTimerWindow` exportada
+del script, así que una sin asignar falla al cargar la escena, con un solo error que las
+lista todas, y no en el primer salto. Un export nuevo queda revisado sin tocar esa línea.
 
 ## GFTimerWindow
 
@@ -62,6 +65,9 @@ salto.
 - `time_left() -> float`, y `duration` / `note` como propiedades exportadas.
 - `add_time(seconds) -> bool` alarga una ventana abierta; con valores negativos la
   acorta, y si llega a 0 termina en el acto.
+- `enable_debug_logging` imprime start, consume, stop y timeout de esta ventana (builds
+  de debug). Bajo un padre `GFTimers`, cualquiera de los dos flags lo activa.
+- `get_debug_label() -> String`: `Host/Ventana`, como lo muestran el overlay y los logs.
 - `signal timed_out` se emite cuando la ventana se agota (por tiempo o por `add_time`),
   nunca con `stop` ni `consume`. La ventana ya está cerrada, así que el handler puede
   reiniciarla.
@@ -73,7 +79,10 @@ un frame de física no pierde tiempo en ese frame. También funciona sola, sin `
 
 ## GFTimers
 
-- `require(entries) -> bool` revisa referencias e ids de ventanas (ver Configuración).
+- `GFTimers.require_exports(node, optional = []) -> bool` (estática) revisa que cada
+  `GFTimerWindow` exportada de `node` esté asignada (ver Configuración). `optional`
+  nombra exports que pueden quedar vacíos. También sirve para ventanas sueltas.
+- `require(entries) -> bool` revisa una lista de referencias e ids de ventanas.
 - `signal timeout(id)` se emite cuando cualquier ventana hija se agota, con su nombre.
 - `stop_all()`, `get_active() -> Dictionary[StringName, float]` (para overlays de debug).
 - `enable_debug_logging` imprime cada start, consume, stop y timeout.
@@ -117,10 +126,24 @@ func _ready() -> void:
 Con una máquina de estados, un estado `Dash` puede llamar `dash_cooldown.start()` en su
 `end()`.
 
+## GFTimerOverlay
+
+Un `CanvasLayer` que lista las ventanas abiertas mientras corre el juego: `Host/Ventana`,
+segundos restantes / duración de esa ejecución, y una barra. Agrégalo a la escena
+principal, o a una escena de prueba, y ejecuta; no necesita código.
+
+- `show_inactive`: lista también las ventanas cerradas.
+- `toggle_action`: una acción de input que lo muestra y lo oculta (vacío: siempre visible).
+- `show_in_release`: lo mantiene en exports de release (apagado por defecto: solo builds
+  de debug).
+- `screen_offset`, `font_size`.
+
+Se dibuja encima (`layer` 128) e ignora el mouse.
+
 ## Diseñadores
 
 Todo lo que un diseñador ajusta está en el árbol de escena: selecciona una ventana,
-cambia `duration` y guarda. Sin tocar scripts, y Ctrl+Z funciona. Una escena heredada
+cambia `duration`, guarda y ejecuta con un `GFTimerOverlay` para verlo. Sin tocar scripts, y Ctrl+Z funciona. Una escena heredada
 (un enemigo más rápido, por ejemplo) puede cambiar una sola ventana. Un power-up puede
 usar `add_time()` en runtime (por ejemplo, una invencibilidad más larga). Los hijos de
 `GFTimers` que no son `GFTimerWindow` muestran un warning en el editor y se ignoran.
