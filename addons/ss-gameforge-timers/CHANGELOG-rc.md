@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.0-rc.4](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.3...ss-gameforge-timers-v0.1.0-rc.4) (2026-12-10)
+
+
+### Features
+
+* **timers:** require_exports(), standalone window logging and GFTimerOverlay ([#176](https://github.com/slice-soft/ss-gameforge-godot/issues/176)) ([#177](https://github.com/slice-soft/ss-gameforge-godot/issues/177)) ([8de399f](https://github.com/slice-soft/ss-gameforge-godot/commit/8de399f22b9c91bbced09a0d85ebf2fdb2e380b6))
+
 ## [0.1.0-rc.3](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-timers-v0.1.0-rc.2...ss-gameforge-timers-v0.1.0-rc.3) (2026-12-09)
 
 
