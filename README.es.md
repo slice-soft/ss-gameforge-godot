@@ -57,7 +57,8 @@ Utilidades FSM orientadas a gameplay para personajes, enemigos, UI y flujos.
 Los estados son nodos hijos, y la máquina solo reenvía los callbacks que cada uno define.
 
 ```gdscript
-state_machine.change_to("Running")
+@export var running: StateBase   # referencia que sobrevive a renombrar
+state_machine.change_to(running)
 ```
 
 <img src=".github/assets/state_machine.gif" alt="Un personaje pasando por Idle, Run, Jump, Fall y Land" width="560">

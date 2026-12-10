@@ -12,13 +12,18 @@ solo a los callbacks de proceso y entrada que realmente necesita.
 
 ## API clave
 
-- `change_to(state_name)` transiciona a un estado hijo, por nombre de nodo.
+- `change_to(state)` transiciona a un estado hijo, dado como referencia `StateBase`
+  (sobrevive a renombrar) o por nombre de nodo.
+- `StateMachine.require_exports(node, optional = [])` (estática) revisa que cada
+  propiedad `StateBase` exportada de `node`, subclases incluidas, esté asignada.
 - `change_to_previous()` vuelve al estado que se dejó por último.
 - `current_state` y `previous_state` guardan las instancias `StateBase`.
 - `signal state_changed(from, to)` se emite después de que el nuevo estado arrancó.
 - `@export default_state: StateBase` es el estado al que se entra en `_ready()`.
 - `@export enable_debug_logging: bool` imprime las transiciones en builds de depuración.
 - `get_state_history()` devuelve los últimos 10 nombres de estado.
+- `get_time_in_state()` devuelve los segundos desde que arrancó el estado actual.
+- `GFStateMachineOverlay` muestra cada máquina en ejecución dentro del juego (ver abajo).
 
 En `StateBase`:
 
@@ -38,9 +43,10 @@ Player
     └── Jumping
 ```
 
-`change_to()` busca su argumento con `has_node()`, así que **el string debe ser
-el nombre del nodo hijo**. Define `default_state` en el inspector apuntando al
-estado que debe correr primero.
+Define `default_state` en el inspector apuntando al estado que debe correr
+primero. El nodo `StateMachine` muestra un aviso en el editor cuando
+`default_state` está vacío o no es uno de sus hijos, y por cada hijo que no es un
+`StateBase`.
 
 > `controlled_node` se resuelve como el `owner` de la máquina — la raíz de la
 > escena en la que se guardó — o como su padre cuando la máquina es ella misma la
@@ -62,6 +68,9 @@ func on_physics_process(delta: float) -> void:
 	if controlled_node.velocity.is_zero_approx():
 		state_machine.change_to("Idle")
 ```
+
+Mejor usar referencias que nombres, ver
+[Referirse a estados](#uso-referirse-a-estados-sobrevive-a-renombrar).
 
 La máquina solo reenvía un callback si el estado lo define, así que un estado que
 no necesita física simplemente omite `on_physics_process`. Los hooks disponibles
@@ -85,28 +94,41 @@ var game_manager: GameManager:
 Los estados entonces extienden `GameManagerStateBase` y usan `game_manager`
 directamente.
 
-## Uso: nombrar estados sin strings mágicos
+## Uso: referirse a estados (sobrevive a renombrar)
 
-Las transiciones reciben strings, fáciles de escribir mal. Tenerlos en un recurso
-te da un único lugar donde renombrarlos:
-
-```gdscript
-extends Resource
-class_name GameManagerStates
-
-const Boot: String = "BootState"
-const Loading: String = "LoadingState"
-const Viewing: String = "ViewingState"
-const Dialogue: String = "DialogueState"
-```
+Un nombre de estado escrito como string es una segunda copia del nombre del nodo:
+renombrar el nodo no lo actualiza, y nada falla hasta que corre esa transición.
+Exporta una referencia; el editor la mantiene sincronizada cuando el nodo se
+renombra o se mueve.
 
 ```gdscript
-state_machine.change_to(GameManagerStates.Loading)
+extends StateBase
+class_name RunningState
+
+@export var idle: StateBase
+@export var jump: JumpState      # una subclase de StateBase también sirve
+
+func _ready() -> void:
+	StateMachine.require_exports(self)
+
+func on_physics_process(delta: float) -> void:
+	if Input.is_action_just_pressed("jump"):
+		state_machine.change_to(jump)
+	elif controlled_node.velocity.is_zero_approx():
+		state_machine.change_to(idle)
 ```
 
-> El valor de la constante debe coincidir con el **nombre del nodo hijo** en la
-> escena, no con el nombre de la clase — arriba se parecen solo porque los nodos
-> se nombraron igual que sus clases.
+Asigna cada export en el inspector: selecciona el nodo `Running` y arrastra el
+estado destino desde el árbol de escena hasta el campo, o usa *Assign…*. Solo se
+pueden elegir nodos del tipo exportado.
+
+`require_exports(self)` reporta en un solo error, al cargar la escena, cada export
+`StateBase` del script sin asignar, en vez de fallar en el primer salto. Los
+exports nuevos quedan revisados sin tocar esa línea; `optional` lista exports que
+pueden quedar vacíos.
+
+Los nombres siguen funcionando (`change_to("Idle")`, o constantes en un recurso),
+para casos dinámicos como un nombre de estado leído de datos.
 
 ## Uso: reaccionar a las transiciones
 
@@ -121,13 +143,26 @@ func _on_state_changed(from: String, to: String) -> void:
 El estado por defecto también la emite, con `from` como string vacío, porque
 antes no había nada corriendo. También aparece primero en `get_state_history()`.
 
+## Verlo en el juego: GFStateMachineOverlay
+
+Un `CanvasLayer` que lista cada máquina en ejecución mientras corre el juego: host,
+estado actual, tiempo en ese estado y estado anterior. Agrégalo a la escena
+principal, o a una escena de prueba, y ejecuta; no necesita código.
+
+- `toggle_action`: una acción de input que lo muestra y lo oculta (vacío: siempre visible).
+- `show_in_release`: lo mantiene en exports de release (apagado por defecto: solo builds
+  de debug).
+- `screen_offset`, `font_size`.
+
+Se dibuja encima (`layer` 128) e ignora el mouse.
+
 ## Comportamiento que conviene saber
 
 - **Volver a entrar al estado actual se ignora.** `change_to()` retorna temprano
   cuando el destino ya está activo, así que un estado no puede reiniciarse así.
-- **Un estado inexistente es un error, no un crash.** Un nombre desconocido, o un
-  hijo que no es `StateBase`, llama a `push_error()` y deja corriendo el estado
-  actual.
+- **Un estado inexistente es un error, no un crash.** Un nombre desconocido, un
+  hijo que no es `StateBase`, o una referencia a un estado de otra máquina llama a
+  `push_error()` y deja corriendo el estado actual.
 - **Las transiciones pedidas durante una transición esperan su turno.** Un
   `change_to()` llamado desde `start()` o `end()` corre justo después de que la
   transición actual termine y emita `state_changed`, así que los listeners
