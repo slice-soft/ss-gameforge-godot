@@ -13,8 +13,8 @@
 ## timers.start(&"Coyote")
 ## timers.start(&"Stun", 0.4)   # no child named Stun yet: creates one
 ## [/codeblock]
-## Call require() in _ready() to fail at load time when an id or a reference
-## does not match a window.
+## Call require_exports(self) (or require()) in _ready() to fail at load time
+## when a window reference is not assigned or an id does not match a window.
 class_name GFTimers
 extends Node
 
@@ -66,6 +66,35 @@ func require(entries: Array) -> bool:
 	if missing.is_empty():
 		return true
 	push_error("[GFTimers] %s: %s" % [_host_name(), ", ".join(missing)])
+	return false
+
+
+## Checks every exported GFTimerWindow property of `node` (usually `self`) and
+## reports the unassigned ones in one error. Returns false if any is missing.
+## `optional` names exports that may stay empty. Static, so it also works with
+## standalone windows: `GFTimers.require_exports(self)` in _ready().
+static func require_exports(node: Object, optional: Array = []) -> bool:
+	var skip := PackedStringArray()
+	for o in optional:
+		skip.append(String(o))
+	var found := 0
+	var missing := PackedStringArray()
+	for p in node.get_property_list():
+		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE == 0 \
+				or p["usage"] & PROPERTY_USAGE_EDITOR == 0:
+			continue
+		if p["type"] != TYPE_OBJECT or p["hint_string"] != "GFTimerWindow":
+			continue
+		found += 1
+		if not is_instance_valid(node.get(p["name"])) and not skip.has(p["name"]):
+			missing.append(p["name"])
+	var host := String(node.name) if node is Node else str(node)
+	if found == 0:
+		push_warning("[GFTimers] %s: require_exports found no exported GFTimerWindow" % host)
+		return true
+	if missing.is_empty():
+		return true
+	push_error("[GFTimers] %s: GFTimerWindow exports not assigned: %s" % [host, ", ".join(missing)])
 	return false
 
 

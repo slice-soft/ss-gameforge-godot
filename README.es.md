@@ -119,7 +119,8 @@ GFSettings.i.begin_preview(10.0)  # "¿Mantener estos ajustes de pantalla?"
 ### Timers
 Ventanas de tiempo de gameplay (coyote time, buffer de salto, cooldowns) con una sola
 fuente de verdad por ventana. Cada ventana es un nodo hijo que los diseñadores ajustan
-en el árbol de escena; el código solo la nombra.
+en el árbol de escena; el código solo la nombra. `GFTimerOverlay` muestra las ventanas
+abiertas mientras corre el juego.
 
 ```gdscript
 @export var coyote: GFTimerWindow   # referencia que sobrevive a renombrar

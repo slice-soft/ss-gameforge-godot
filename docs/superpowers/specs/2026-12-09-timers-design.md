@@ -1,6 +1,6 @@
 # ss-gameforge-timers: design
 
-Issue: #167, #170, #173 · Status: approved 2026-12-09 (short design)
+Issue: #167, #170, #173, #176 · Status: approved 2026-12-09 (short design)
 
 ## Intent
 
@@ -50,6 +50,24 @@ durations owned by designers in the scene tree.
   `get_timer_window()` (`get_window()` is taken by `Node`).
 - `GFTimers` is `@tool` only for editor warnings (non-window children, no children);
   nothing counts in the editor.
+
+## Designer tools (#176)
+
+Split of work, decided 2026-12-10: the programmer places windows and wires them in code;
+the designer tunes `duration` in the inspector. To support that:
+
+- `GFTimers.require_exports(node, optional = [])`, static: reads the node's exported
+  properties whose hint string is `GFTimerWindow` (script variables shown in the
+  editor) and reports unassigned ones in one `push_error`. Replaces listing every
+  export again in `require()`. No window exports at all is a warning, not an error.
+- `GFTimerWindow.enable_debug_logging`: a standalone window logs on its own, labelled
+  `Host/Window`. Under `GFTimers`, either flag turns logging on.
+- `GFTimerOverlay` (`CanvasLayer`, layer 128): lists windows from the runtime group
+  `gf_timer_windows` (every window joins it in `_ready`). Shows the current run's
+  duration (start() may override it). Debug builds only unless `show_in_release`.
+- Not done: editor warnings for unassigned exports (they live on the user's script,
+  usually not `@tool`) or for unused windows (uses by id, `$Path` or other scenes would
+  be false positives).
 
 ## Approaches considered
 
