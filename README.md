@@ -57,7 +57,8 @@ Gameplay-oriented FSM utilities for characters, enemies, UI, and flow control.
 States are child nodes, and the machine forwards only the callbacks each one defines.
 
 ```gdscript
-state_machine.change_to("Running")
+@export var running: StateBase   # rename-safe reference
+state_machine.change_to(running)
 ```
 
 <img src=".github/assets/state_machine.gif" alt="A character cycling Idle, Run, Jump, Fall and Land" width="560">
