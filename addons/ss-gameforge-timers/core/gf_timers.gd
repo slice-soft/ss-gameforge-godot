@@ -69,21 +69,22 @@ func require(entries: Array) -> bool:
 	return false
 
 
-## Checks every exported GFTimerWindow property of `node` (usually `self`) and
-## reports the unassigned ones in one error. Returns false if any is missing.
+## Checks every exported property of `node` (usually `self`) typed GFTimerWindow
+## or a subclass of it, and reports the unassigned ones in one error. Returns false if any is missing.
 ## `optional` names exports that may stay empty. Static, so it also works with
 ## standalone windows: `GFTimers.require_exports(self)` in _ready().
 static func require_exports(node: Object, optional: Array = []) -> bool:
 	var skip := PackedStringArray()
 	for o in optional:
 		skip.append(String(o))
+	var types := _subclasses_of(&"GFTimerWindow")
 	var found := 0
 	var missing := PackedStringArray()
 	for p in node.get_property_list():
 		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE == 0 \
 				or p["usage"] & PROPERTY_USAGE_EDITOR == 0:
 			continue
-		if p["type"] != TYPE_OBJECT or p["hint_string"] != "GFTimerWindow":
+		if p["type"] != TYPE_OBJECT or not types.has(p["hint_string"]):
 			continue
 		found += 1
 		if not is_instance_valid(node.get(p["name"])) and not skip.has(p["name"]):
@@ -96,6 +97,21 @@ static func require_exports(node: Object, optional: Array = []) -> bool:
 		return true
 	push_error("[GFTimers] %s: GFTimerWindow exports not assigned: %s" % [host, ", ".join(missing)])
 	return false
+
+
+# `base` and every global class that inherits from it.
+static func _subclasses_of(base: StringName) -> PackedStringArray:
+	var parent := {}
+	for c in ProjectSettings.get_global_class_list():
+		parent[String(c["class"])] = String(c["base"])
+	var out := PackedStringArray([String(base)])
+	for c in parent:
+		var b: String = parent[c]
+		while b != "" and not out.has(b) and parent.has(b):
+			b = parent[b]
+		if out.has(b):
+			out.append(c)
+	return out
 
 
 ## The GFTimerWindow child named `id`, or null.

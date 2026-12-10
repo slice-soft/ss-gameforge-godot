@@ -80,7 +80,7 @@ un frame de física no pierde tiempo en ese frame. También funciona sola, sin `
 ## GFTimers
 
 - `GFTimers.require_exports(node, optional = []) -> bool` (estática) revisa que cada
-  `GFTimerWindow` exportada de `node` esté asignada (ver Configuración). `optional`
+  `GFTimerWindow` exportada de `node`, subclases incluidas, esté asignada (ver Configuración). `optional`
   nombra exports que pueden quedar vacíos. También sirve para ventanas sueltas.
 - `require(entries) -> bool` revisa una lista de referencias e ids de ventanas.
 - `signal timeout(id)` se emite cuando cualquier ventana hija se agota, con su nombre.
