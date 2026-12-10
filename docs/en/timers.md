@@ -79,7 +79,7 @@ time in that same frame. A window also works on its own, without `GFTimers`.
 ## GFTimers
 
 - `GFTimers.require_exports(node, optional = []) -> bool` (static) checks that every
-  exported `GFTimerWindow` of `node` is assigned (see Setup). `optional` names exports
+  exported `GFTimerWindow` of `node`, subclasses included, is assigned (see Setup). `optional` names exports
   that may stay empty. It also works for standalone windows.
 - `require(entries) -> bool` checks a list of window references and ids.
 - `signal timeout(id)` fires for any child window that runs out, with its node name.
