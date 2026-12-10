@@ -83,6 +83,17 @@
       "prerelease": true,
       "prerelease-type": "rc.1",
       "initial-version": "0.1.0-rc.1"
+    },
+    "addons/ss-gameforge-save": {
+      "release-type": "simple",
+      "component": "ss-gameforge-save",
+      "changelog-path": "CHANGELOG-rc.md",
+      "extra-files": ["plugin.cfg"],
+      "pull-request-title-pattern": "chore(release): release ${version}",
+      "versioning": "prerelease",
+      "prerelease": true,
+      "prerelease-type": "rc.1",
+      "initial-version": "0.1.0-rc.1"
     }
   }
 }
