@@ -35,6 +35,7 @@ GameForge is built around a few simple principles:
 
 - `ss-gameforge-dialogue`
 - `ss-gameforge-event-bus`
+- `ss-gameforge-save`
 - `ss-gameforge-settings`
 - `ss-gameforge-singleton`
 - `ss-gameforge-state-machine`
@@ -107,6 +108,17 @@ GameEvents.i.player_died.emit(player_id)
 GameEvents.i.listen(self, {GameEvents.i.player_died: _on_player_died})
 ```
 
+### Save
+Each object saves itself: add a `GFSaveable` under a chest, a coin or the player and
+list what to save. Rename-safe ids, per-level scope, permanent removal for collectibles
+and bosses, reset groups, slots with metadata for slot screens, debounced autosave,
+migrations and safe writes.
+
+```gdscript
+$GFSaveable.remove_permanently()   # a collected coin never comes back
+GFSave.i.save_slot(&"slot1")
+```
+
 ### Settings
 Declared user settings (volume, window mode, language...) with validation,
 migrations, safe saves in `user://`, preview/revert for risky changes, and
@@ -141,6 +153,7 @@ Every addon has a reference page in both languages:
 | `ss-gameforge-wired` | [Wired](docs/en/wired.md) | [Wired](docs/es/wired.md) |
 | `ss-gameforge-event-bus` | [Event Bus](docs/en/event-bus.md) | [Event Bus](docs/es/event-bus.md) |
 | `ss-gameforge-settings` | [Settings](docs/en/settings.md) | [Settings](docs/es/settings.md) |
+| `ss-gameforge-save` | [Save](docs/en/save.md) | [Save](docs/es/save.md) |
 | `ss-gameforge-timers` | [Timers](docs/en/timers.md) | [Timers](docs/es/timers.md) |
 
 ## Getting Started
