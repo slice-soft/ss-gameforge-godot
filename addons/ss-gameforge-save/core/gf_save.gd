@@ -54,6 +54,7 @@ var current_slot: StringName = &""
 var _registry: Dictionary = {}  # full id -> saveable Node
 var _migrations: Dictionary = {}  # int from_version -> Callable(Dictionary)
 var _slot_regex := RegEx.create_from_string("^[a-z0-9_]+$")
+var _autosave_timer: Timer
 
 
 func _init() -> void:
@@ -181,9 +182,46 @@ func adopt_autosave(slot: StringName) -> Error:
 
 # --- Autosave ---
 
+## True while an autosave is waiting for its countdown.
+var autosave_pending: bool:
+	get:
+		return _autosave_timer != null and not _autosave_timer.is_stopped()
+
+
 ## Starts (or restarts) the autosave countdown. GFSaveable.mark_changed() calls it.
 func request_autosave() -> void:
-	pass
+	if not autosave_enabled:
+		return
+	if autosave_delay <= 0.0:
+		autosave()
+		return
+	_ensure_timer()
+	_autosave_timer.start(autosave_delay)
+
+
+## Writes autosave_slot now and cancels a pending countdown.
+func autosave() -> Error:
+	if _autosave_timer != null:
+		_autosave_timer.stop()
+	return save_slot(autosave_slot)
+
+
+func _ensure_timer() -> void:
+	if _autosave_timer != null:
+		return
+	_autosave_timer = Timer.new()
+	_autosave_timer.name = "AutosaveTimer"
+	_autosave_timer.one_shot = true
+	_autosave_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_autosave_timer.timeout.connect(autosave)
+	add_child(_autosave_timer, false, Node.INTERNAL_MODE_FRONT)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST:
+			if autosave_pending:
+				autosave()
 
 
 # --- Migrations and reset ---
