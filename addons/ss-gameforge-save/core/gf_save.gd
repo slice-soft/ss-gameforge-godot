@@ -179,6 +179,13 @@ func adopt_autosave(slot: StringName) -> Error:
 	return err
 
 
+# --- Autosave ---
+
+## Starts (or restarts) the autosave countdown. GFSaveable.mark_changed() calls it.
+func request_autosave() -> void:
+	pass
+
+
 # --- Migrations and reset ---
 
 ## Registers fn to turn a save of from_version into from_version + 1. fn gets
