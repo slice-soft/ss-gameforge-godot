@@ -48,6 +48,7 @@ var _local_id := ""
 var _registered := false
 var _removed := false
 var _warned: Dictionary = {}
+var _initial: Variant = null  # target state before any saved data was applied
 
 
 func _ready() -> void:
@@ -58,11 +59,7 @@ func _ready() -> void:
 	_register()
 	if not _registered:
 		return
-	var target := get_target()
-	if target.is_node_ready():
-		apply(_save.data)
-	else:
-		target.ready.connect(_on_target_ready, CONNECT_ONE_SHOT)
+	_apply_when_target_ready()
 
 
 func _enter_tree() -> void:
@@ -72,7 +69,11 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if Engine.is_editor_hint() or not _registered:
+	if Engine.is_editor_hint():
+		return
+	if not _registered:
+		if is_instance_valid(_save):
+			_save.unregister(self)  # drops it from the waiting list, if it waits
 		return
 	if is_instance_valid(_save):
 		collect(_save.data)
@@ -143,7 +144,10 @@ func collect(data: GFSaveData) -> void:
 
 
 ## Applies saved data to the target, or frees the target if it was removed for good.
-func apply(data: GFSaveData) -> void:
+## When data has no entry for this object, the target goes back to the state it
+## had before any saved data was applied (restore_initial), so loading a slot
+## never keeps state from the previous session.
+func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 	var target := get_target()
 	if target == null:
 		return
@@ -158,6 +162,8 @@ func apply(data: GFSaveData) -> void:
 	if d is Dictionary:
 		_load_save_data(d)
 		loaded.emit(d)
+	elif restore_initial and _initial is Dictionary:
+		_load_save_data((_initial as Dictionary).duplicate(true))
 
 
 ## Call after a meaningful change: it starts the autosave countdown.
@@ -198,7 +204,7 @@ func _load_save_data(data: Dictionary) -> void:
 	for p in properties:
 		var k := String(p)
 		if data.has(k) and k in target:
-			target.set(p, data[k])
+			target.set(p, _fit(target.get(p), data[k]))
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -241,9 +247,40 @@ func _register() -> void:
 	_registered = _save.get_registered().has(self)
 
 
-func _on_target_ready() -> void:
-	if _registered and is_instance_valid(_save):
-		apply(_save.data)
+func _apply_when_target_ready() -> void:
+	var target := get_target()
+	if target.is_node_ready():
+		_first_apply()
+	else:
+		target.ready.connect(_first_apply, CONNECT_ONE_SHOT)
+
+
+func _first_apply() -> void:
+	if not _registered or not is_instance_valid(_save):
+		return
+	if _initial == null:
+		_initial = GFSaveBackend.sanitize(_get_save_data())
+	apply(_save.data, false)
+
+
+# Called by GFSave when another saveable with the same id left the tree and this
+# one, which was waiting, takes its place.
+func _promote() -> void:
+	_registered = true
+	_apply_when_target_ready()
+
+
+# Typed Arrays and Dictionaries reject untyped values on set(): fill a typed copy.
+static func _fit(current: Variant, value: Variant) -> Variant:
+	if current is Array and value is Array and (current as Array).is_typed():
+		var a: Array = (current as Array).duplicate()
+		a.assign(value)
+		return a
+	if current is Dictionary and value is Dictionary and (current as Dictionary).is_typed():
+		var d: Dictionary = (current as Dictionary).duplicate()
+		d.assign(value)
+		return d
+	return value
 
 
 func _find_scope_node() -> GFSaveScope:

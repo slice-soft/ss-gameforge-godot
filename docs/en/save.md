@@ -143,7 +143,7 @@ slot ids.
 
 `mark_changed()` (and `remove_permanently()`) start a countdown of `autosave_delay`
 seconds. Changes in between restart it, so a burst of changes is one write. A
-pending autosave is also written when the game window closes. The autosave writes
+pending autosave is also written when the game window closes or the game quits. The autosave writes
 `autosave_slot` only: to save the player's slot too, call `save_slot()` yourself.
 
 ## Changing scenes
@@ -153,7 +153,8 @@ scene path in a global saveable or in the meta, then change scene after
 `load_slot()`. Objects restore themselves as their scene loads.
 
 Within one session, a level you leave keeps its state in memory, so coming back
-needs no load.
+needs no load. Loading a slot also resets live objects that the slot has no data
+for, so nothing from the previous session leaks into the loaded game.
 
 ## Scopes and ids
 
@@ -166,8 +167,10 @@ needs no load.
 - Rooms loaded inside a bigger scene, or scenes added by code: add a `GFSaveScope`
   to their root. Set its `key` when the same scene can be added more than once
   (`room_3`). Without a key it uses the scene's `uid://`.
-- Two live objects with the same id are reported with an error, and the second one
-  is not saved.
+- When a new scene is added before the old one is freed (a fade, a level restart),
+  objects with the same id overlap for a moment: the new one waits and takes over,
+  with the latest data, when the old one leaves. Two objects that stay in the tree
+  with the same id are reported with a warning, and only the first one is saved.
 
 ## Versioning
 

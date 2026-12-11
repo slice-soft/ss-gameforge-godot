@@ -58,6 +58,10 @@ static func sanitize(value: Variant, dropped: PackedStringArray = PackedStringAr
 					dropped.append(p)
 					continue
 				out[k] = sanitize(v, dropped, p)
+			var src: Dictionary = value
+			if src.is_typed() and src.get_typed_key_builtin() != TYPE_OBJECT and src.get_typed_value_builtin() != TYPE_OBJECT:
+				return Dictionary(out, src.get_typed_key_builtin(), src.get_typed_key_class_name(), src.get_typed_key_script(),
+					src.get_typed_value_builtin(), src.get_typed_value_class_name(), src.get_typed_value_script())
 			return out
 		TYPE_ARRAY:
 			var out := []
@@ -67,6 +71,9 @@ static func sanitize(value: Variant, dropped: PackedStringArray = PackedStringAr
 					dropped.append("%s[%d]" % [path, i])
 					continue
 				out.append(sanitize(v, dropped, "%s[%d]" % [path, i]))
+			var src: Array = value
+			if src.is_typed() and src.get_typed_builtin() != TYPE_OBJECT:
+				return Array(out, src.get_typed_builtin(), src.get_typed_class_name(), src.get_typed_script())
 			return out
 	if typeof(value) in _UNSAVABLE:
 		dropped.append(path)

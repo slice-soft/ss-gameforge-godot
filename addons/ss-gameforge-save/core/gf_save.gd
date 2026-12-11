@@ -52,6 +52,7 @@ var data := GFSaveData.new()
 var current_slot: StringName = &""
 
 var _registry: Dictionary = {}  # full id -> saveable Node
+var _waiting: Dictionary = {}  # full id -> Array of saveables waiting for that id
 var _migrations: Dictionary = {}  # int from_version -> Callable(Dictionary)
 var _slot_regex := RegEx.create_from_string("^[a-z0-9_]+$")
 var _autosave_timer: Timer
@@ -217,6 +218,13 @@ func _ensure_timer() -> void:
 	add_child(_autosave_timer, false, Node.INTERNAL_MODE_FRONT)
 
 
+func _exit_tree() -> void:
+	# get_tree().quit() sends no close request: write a pending autosave here.
+	if autosave_pending:
+		autosave()
+	super()
+
+
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -241,30 +249,61 @@ func reset_group(group: StringName) -> void:
 
 # --- Registry (used by GFSaveable) ---
 
-## Adds a live saveable. A second one with the same full id is refused.
+## Adds a live saveable. When another live saveable already has its full id (a
+## new scene added before the old one is freed), it waits and takes over when
+## the other one leaves the tree, with the other one's latest data.
 func register(saveable: Node) -> void:
 	var id: String = saveable.get_full_id()
-	var other: Node = _registry.get(id)
-	if other != null and is_instance_valid(other) and other != saveable:
-		push_error("[GFSave] Two saveables share the id '%s': %s and %s. The second one is not saved." % [
-			id, _node_label(other), _node_label(saveable)])
+	var other: Variant = _registry.get(id)  # may be a freed instance
+	if is_instance_valid(other) and other != saveable:
+		if not _waiting.has(id):
+			_waiting[id] = []
+		if not (_waiting[id] as Array).has(saveable):
+			(_waiting[id] as Array).append(saveable)
+		_report_shared_id.call_deferred(id)
 		return
 	_registry[id] = saveable
 	_log("register %s" % id)
 
 
-## Removes a live saveable.
+## Removes a live saveable. A saveable waiting for the same id takes its place.
 func unregister(saveable: Node) -> void:
 	var id: String = saveable.get_full_id()
-	if _registry.get(id) == saveable:
-		_registry.erase(id)
+	if _waiting.has(id):
+		(_waiting[id] as Array).erase(saveable)
+	if _registry.get(id) != saveable:
+		return
+	_registry.erase(id)
+	var queue: Array = _waiting.get(id, [])
+	while not queue.is_empty():
+		var next: Variant = queue.pop_front()
+		if is_instance_valid(next) and (next as Node).is_inside_tree():
+			_registry[id] = next
+			_log("register %s (took over)" % id)
+			next._promote()
+			break
+	if queue.is_empty():
+		_waiting.erase(id)
+
+
+func _report_shared_id(id: String) -> void:
+	var other: Variant = _registry.get(id)
+	var queue: Array = _waiting.get(id, [])
+	if not is_instance_valid(other) or not (other as Node).is_inside_tree() or queue.is_empty():
+		return
+	var labels := PackedStringArray()
+	for n in queue:
+		if is_instance_valid(n):
+			labels.append(_node_label(n))
+	push_warning("[GFSave] Saveables share the id '%s': %s is saved; %s wait until it leaves the tree." % [
+		id, _node_label(other), ", ".join(labels)])
 
 
 ## Live saveables.
 func get_registered() -> Array[Node]:
 	var out: Array[Node] = []
 	for id in _registry.keys():
-		var n: Node = _registry[id]
+		var n: Variant = _registry[id]
 		if is_instance_valid(n):
 			out.append(n)
 		else:

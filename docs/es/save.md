@@ -145,7 +145,7 @@ no de los ids de slot.
 `mark_changed()` (y `remove_permanently()`) arrancan una cuenta de `autosave_delay`
 segundos. Los cambios en medio la reinician, así que una ráfaga de cambios es una
 sola escritura. Un autoguardado pendiente también se escribe al cerrar la ventana del
-juego. El autoguardado solo escribe `autosave_slot`: para guardar también el slot del
+juego o al salir del juego. El autoguardado solo escribe `autosave_slot`: para guardar también el slot del
 jugador, llama tú a `save_slot()`.
 
 ## Cambio de escena
@@ -155,7 +155,8 @@ la ruta de la escena en un saveable global o en el meta, y cambia de escena desp
 de `load_slot()`. Los objetos se restauran solos al cargar su escena.
 
 Dentro de una misma sesión, un nivel que dejas guarda su estado en memoria, así que
-volver no requiere cargar.
+volver no requiere cargar. Cargar un slot también reinicia los objetos vivos de los que
+el slot no tiene datos, así que nada de la sesión anterior se cuela en la partida cargada.
 
 ## Alcances e ids
 
@@ -168,7 +169,10 @@ volver no requiere cargar.
 - Salas cargadas dentro de una escena más grande, o escenas agregadas por código:
   agrega un `GFSaveScope` en su raíz. Pon su `key` cuando la misma escena puede
   agregarse más de una vez (`room_3`). Sin key usa el `uid://` de la escena.
-- Dos objetos vivos con el mismo id se reportan con un error, y el segundo no se guarda.
+- Cuando una escena nueva entra antes de que se libere la vieja (un fade, reiniciar un
+  nivel), los objetos con el mismo id coinciden un momento: el nuevo espera y toma el
+  relevo, con los datos más recientes, cuando el viejo sale. Dos objetos que siguen en
+  el árbol con el mismo id se reportan con un aviso, y solo se guarda el primero.
 
 ## Versionado
 
