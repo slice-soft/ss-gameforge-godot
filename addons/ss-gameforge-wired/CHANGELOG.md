@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.2.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.2.1...ss-gameforge-wired-v2.2.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **wired:** rebind menu refreshes after external binding changes ([#147](https://github.com/slice-soft/ss-gameforge-godot/issues/147)) ([#162](https://github.com/slice-soft/ss-gameforge-godot/issues/162)) ([b9f6326](https://github.com/slice-soft/ss-gameforge-godot/commit/b9f6326214402c540bf1a7970c47cd32a73dea67))
+* **wired:** safe-save rename fallback that never removes the only good copy ([#149](https://github.com/slice-soft/ss-gameforge-godot/issues/149)) ([c26ef03](https://github.com/slice-soft/ss-gameforge-godot/commit/c26ef032a75ffbff90d9a7eaa6e2d0426b611a92))
+* **wired:** safe-save rename fallback that never removes the only good copy ([#149](https://github.com/slice-soft/ss-gameforge-godot/issues/149)) ([8de420e](https://github.com/slice-soft/ss-gameforge-godot/commit/8de420e9e626805a8a41032d11fe433f0c0ce431))
+
 ## [2.2.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-wired-v2.2.0...ss-gameforge-wired-v2.2.1) (2026-12-08)
 
 
