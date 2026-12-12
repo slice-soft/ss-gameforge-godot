@@ -51,6 +51,22 @@
       "extra-files": ["plugin.cfg"],
       "pull-request-title-pattern": "chore(main): release ${version}",
       "initial-version": "0.1.0"
+    },
+    "addons/ss-gameforge-timers": {
+      "release-type": "simple",
+      "component": "ss-gameforge-timers",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["plugin.cfg"],
+      "pull-request-title-pattern": "chore(main): release ${version}",
+      "initial-version": "0.1.0"
+    },
+    "addons/ss-gameforge-save": {
+      "release-type": "simple",
+      "component": "ss-gameforge-save",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["plugin.cfg"],
+      "pull-request-title-pattern": "chore(main): release ${version}",
+      "initial-version": "0.1.0"
     }
   }
 }

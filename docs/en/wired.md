@@ -374,6 +374,11 @@ axis: its positive and negative side, named by `positive_name` /
 - **Reset to defaults** restores this player's template bindings.
 - **Back**, or `ui_cancel`, emits `closed`. What happens next is up to you.
 
+The menu follows changes made elsewhere while it is open: `load_all_profiles()`,
+a reset called by your code, or `set_binding()` / `remove_binding()` /
+`apply_dict()` on its player. It rebuilds once per frame and keeps focus on
+the same slot.
+
 Hiding the menu cancels a capture in progress. It only offers the first empty
 slot of an action (bindings fill in order) and hides actions with
 `allow_rebind = false` unless `show_locked_actions` is on.
@@ -495,7 +500,10 @@ if GWInputManager.i.save_all_profiles() != OK:
 
 - **Saves never leave a half-written file.** The data goes to `<file>.tmp`
   first and replaces the file only once it is fully written. The previous file
-  is kept as `<file>.bak`.
+  is kept as `<file>.bak` (an unreadable file never overwrites a good backup).
+  Where the platform refuses to rename over the old file, it is removed and the
+  rename retried, but only once the backup exists. If the file is missing,
+  `load_all_profiles()` loads `<file>.bak`.
 - **A corrupt file is recovered from the backup.** If the file cannot be read
   (the game crashed mid-save, or it was edited by hand), it is renamed to
   `<file>.corrupt` and `<file>.bak` is loaded instead. With no usable backup the

@@ -387,6 +387,11 @@ eje: su lado positivo y su lado negativo, nombrados con `positive_name` /
 - **Reset to defaults** restaura los bindings por defecto de este jugador.
 - **Back**, o `ui_cancel`, emite `closed`. Qué pasa después lo decides tú.
 
+El menú refleja los cambios hechos desde fuera mientras está abierto:
+`load_all_profiles()`, un reset llamado por tu código, o `set_binding()` /
+`remove_binding()` / `apply_dict()` sobre su jugador. Se reconstruye una vez por
+frame y mantiene el foco en la misma ranura.
+
 Ocultar el menú cancela una captura en curso. Solo ofrece la primera ranura
 vacía de cada acción (los bindings se llenan en orden) y oculta las acciones con
 `allow_rebind = false`, salvo que actives `show_locked_actions`.
@@ -510,7 +515,11 @@ if GWInputManager.i.save_all_profiles() != OK:
 
 - **Guardar nunca deja un archivo a medias.** Los datos van primero a
   `<archivo>.tmp` y reemplazan el archivo solo cuando están escritos por
-  completo. El archivo anterior queda como `<archivo>.bak`.
+  completo. El archivo anterior queda como `<archivo>.bak` (un archivo
+  ilegible nunca reemplaza un respaldo bueno). Si la plataforma no deja
+  renombrar encima del archivo anterior, se borra y se reintenta, pero solo
+  cuando el respaldo ya existe. Si falta el archivo, `load_all_profiles()` carga
+  `<archivo>.bak`.
 - **Un archivo dañado se recupera desde el respaldo.** Si el archivo no se
   puede leer (el juego se cerró mientras guardaba, o se editó a mano), se
   renombra a `<archivo>.corrupt` y se carga `<archivo>.bak` en su lugar. Sin un

@@ -35,9 +35,11 @@ GameForge is built around a few simple principles:
 
 - `ss-gameforge-dialogue`
 - `ss-gameforge-event-bus`
+- `ss-gameforge-save`
 - `ss-gameforge-settings`
 - `ss-gameforge-singleton`
 - `ss-gameforge-state-machine`
+- `ss-gameforge-timers`
 - `ss-gameforge-toast`
 - `ss-gameforge-wired`
 
@@ -56,7 +58,8 @@ Gameplay-oriented FSM utilities for characters, enemies, UI, and flow control.
 States are child nodes, and the machine forwards only the callbacks each one defines.
 
 ```gdscript
-state_machine.change_to("Running")
+@export var running: StateBase   # rename-safe reference
+state_machine.change_to(running)
 ```
 
 <img src=".github/assets/state_machine.gif" alt="A character cycling Idle, Run, Jump, Fall and Land" width="560">
@@ -105,6 +108,18 @@ GameEvents.i.player_died.emit(player_id)
 GameEvents.i.listen(self, {GameEvents.i.player_died: _on_player_died})
 ```
 
+### Save
+Each object saves itself: add a `GFSaveable` under a chest, a coin or the player and
+list what to save. Rename-safe ids, per-level scope, permanent removal for collectibles
+and bosses, reset groups, slots with metadata for slot screens, debounced autosave,
+migrations and safe writes. `GFSaveSpawner` brings back objects created at runtime, and
+`GFSaveOverlay` lists live saveables while playing.
+
+```gdscript
+$GFSaveable.remove_permanently()   # a collected coin never comes back
+GFSave.i.save_slot(&"slot1")
+```
+
 ### Settings
 Declared user settings (volume, window mode, language...) with validation,
 migrations, safe saves in `user://`, preview/revert for risky changes, and
@@ -113,6 +128,17 @@ optional audio, display and locale appliers.
 ```gdscript
 GFSettings.i.set_value(&"audio/master", 0.8)
 GFSettings.i.begin_preview(10.0)  # "Keep these display settings?"
+```
+
+### Timers
+Gameplay time windows (coyote time, jump buffer, cooldowns) with one source of truth
+per window. Each window is a child node designers tune in the scene tree; code only names it.
+`GFTimerOverlay` shows the open windows while the game runs.
+
+```gdscript
+@export var coyote: GFTimerWindow   # rename-safe reference
+coyote.start()
+if want_jump and coyote.consume(): jump()
 ```
 
 ## Documentation
@@ -128,6 +154,8 @@ Every addon has a reference page in both languages:
 | `ss-gameforge-wired` | [Wired](docs/en/wired.md) | [Wired](docs/es/wired.md) |
 | `ss-gameforge-event-bus` | [Event Bus](docs/en/event-bus.md) | [Event Bus](docs/es/event-bus.md) |
 | `ss-gameforge-settings` | [Settings](docs/en/settings.md) | [Settings](docs/es/settings.md) |
+| `ss-gameforge-save` | [Save](docs/en/save.md) | [Save](docs/es/save.md) |
+| `ss-gameforge-timers` | [Timers](docs/en/timers.md) | [Timers](docs/es/timers.md) |
 
 ## Getting Started
 
