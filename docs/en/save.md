@@ -173,13 +173,19 @@ func drop_item(scene: PackedScene, at: Vector2) -> void:
 	item.position = at
 ```
 
+| Member | What it does |
+|---|---|
+| `spawn(scene) -> Node` | Creates `scene` as a child, tracks it and starts the autosave countdown. |
+| `get_spawned() -> Array[Node]` | Tracked objects that are alive. |
+| `remove_permanently()` | Frees every spawned object and forgets them; the spawner stays. |
+
 - The spawner saves each object's scene (`uid://`) and its transform relative to the
   spawner (`transform` for Node2D/Node3D, `position` for Control). Anything else is
   saved by the `GFSaveable`s inside the object, as usual.
 - On load, or when the level comes back, the spawner creates the missing objects,
   moves the ones that are still there and frees the ones the save does not have.
 - An object freed in any way (`queue_free()`, `remove_permanently()`) is not created
-  again, and its saved data is dropped.
+  again, and its saved data is dropped. Runtime ids are never reused within a save.
 - The spawner is a `GFSaveable`: it gets its `save_id` from the editor and has a
   `scope`. Saveables inside spawned objects are saved under it
   (`<level>/drops/r3/item`), so spawners can be nested.

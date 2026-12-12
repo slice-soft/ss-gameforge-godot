@@ -15,7 +15,8 @@ const FORMAT := "gf_save"
 var save_version: int = 1
 ## Slot information (timestamp, slot, game-defined values).
 var meta: Dictionary = {}
-## scope key -> {"objects": {}, "removed": [], "reset": {group: [local_id]}, "spawned": {}}.
+## scope key -> {"objects": {}, "removed": [], "reset": {group: [local_id]},
+## "spawned": {spawner_id: {"next": int, "list": [entry]}}}.
 ## All keys are Strings.
 var scopes: Dictionary = {}
 
@@ -63,16 +64,24 @@ func reset_group(group: StringName) -> void:
 		reset.erase(g)
 
 
-## Stores the list of objects a GFSaveSpawner created at runtime.
-func set_spawned(scope: String, spawner_id: String, list: Array) -> void:
-	_scope(scope)["spawned"][spawner_id] = list
+## Stores the list of objects a GFSaveSpawner created at runtime, and the next
+## runtime id it hands out (so ids of freed objects are never reused).
+func set_spawned(scope: String, spawner_id: String, list: Array, next_id: int = 0) -> void:
+	_scope(scope)["spawned"][spawner_id] = {"next": next_id, "list": list}
 
 
 ## Returns a spawner's list, or null when there is none.
 func get_spawned(scope: String, spawner_id: String) -> Variant:
-	if not scopes.has(scope):
-		return null
-	return (scopes[scope]["spawned"] as Dictionary).get(spawner_id)
+	var e: Variant = _spawned_entry(scope, spawner_id)
+	if e is Dictionary and e.get("list") is Array:
+		return e["list"]
+	return null
+
+
+## The next runtime id number stored for a spawner (0 when unknown).
+func get_spawned_next(scope: String, spawner_id: String) -> int:
+	var e: Variant = _spawned_entry(scope, spawner_id)
+	return int(e.get("next", 0)) if e is Dictionary else 0
 
 
 ## Forgets data, removals and reset entries of a spawner's objects whose runtime
@@ -99,6 +108,10 @@ func prune_spawned(scope: String, spawner_id: String, keep: PackedStringArray) -
 	var reset: Dictionary = s["reset"]
 	for grp in reset.keys():
 		reset[grp] = (reset[grp] as Array).filter(func(id): return not gone.call(id))
+	var spawned: Dictionary = s["spawned"]  # lists of spawners nested in freed objects
+	for id in spawned.keys():
+		if gone.call(id):
+			spawned.erase(id)
 
 
 ## Forgets everything.
@@ -131,6 +144,12 @@ static func from_dict(d: Dictionary) -> GFSaveData:
 			if entry is Dictionary:
 				out.scopes[str(key)] = _normalize(entry)
 	return out
+
+
+func _spawned_entry(scope: String, spawner_id: String) -> Variant:
+	if not scopes.has(scope):
+		return null
+	return (scopes[scope]["spawned"] as Dictionary).get(spawner_id)
 
 
 func _scope(scope: String) -> Dictionary:

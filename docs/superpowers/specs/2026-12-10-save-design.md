@@ -193,7 +193,7 @@ not addon code. For example, a metroidvania-style setup:
       "objects": { local_id: data },
       "removed": [ local_id ],
       "reset":   { group: [ local_id ] },
-      "spawned": { spawner_id: [ { scene, runtime_id, transform } ] } } } }
+      "spawned": { spawner_id: { "next": int, "list": [ { scene, runtime_id, transform } ] } } } } }
 ```
 
 - `GFSaveFileBackend` writes to `user://saves/<slot>.save` by default.

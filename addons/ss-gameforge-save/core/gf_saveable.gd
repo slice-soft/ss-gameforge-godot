@@ -143,7 +143,7 @@ func get_full_id() -> String:
 
 ## Writes the target's current data into data (GFSave does it on save and unload).
 func collect(data: GFSaveData) -> void:
-	if _removed or get_target() == null:
+	if _removed or get_target() == null or _in_freed_spawn():
 		return
 	var raw := _get_save_data()
 	var dropped := PackedStringArray()
@@ -159,7 +159,7 @@ func collect(data: GFSaveData) -> void:
 ## never keeps state from the previous session.
 func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 	var target := get_target()
-	if target == null:
+	if target == null or _removed:
 		return
 	if data.is_removed(get_scope_key(), get_local_id()):
 		_removed = true
@@ -321,6 +321,17 @@ func _spawn_root() -> Node:
 			return n
 		n = n.get_parent()
 	return null
+
+
+# True inside an object a GFSaveSpawner created that is being freed: its data
+# must not be written (the spawner drops it).
+func _in_freed_spawn() -> bool:
+	var n := get_target()
+	while n != null:
+		if n.has_meta(META_SPAWN) and n.get_parent() is GFSaveSpawner and n.is_queued_for_deletion():
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _find_scope_node() -> GFSaveScope:

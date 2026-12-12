@@ -175,13 +175,19 @@ func drop_item(scene: PackedScene, at: Vector2) -> void:
 	item.position = at
 ```
 
+| Miembro | Qué hace |
+|---|---|
+| `spawn(scene) -> Node` | Crea `scene` como hijo, lo registra y arranca la cuenta del autoguardado. |
+| `get_spawned() -> Array[Node]` | Objetos registrados que siguen vivos. |
+| `remove_permanently()` | Libera todos los objetos creados y los olvida; el spawner se queda. |
+
 - El spawner guarda la escena de cada objeto (`uid://`) y su transform relativo al
   spawner (`transform` para Node2D/Node3D, `position` para Control). Lo demás lo
   guardan los `GFSaveable` que lleve dentro, como siempre.
 - Al cargar, o al volver al nivel, el spawner crea los objetos que faltan, mueve los
   que siguen y libera los que el guardado no tiene.
 - Un objeto liberado de cualquier forma (`queue_free()`, `remove_permanently()`) no se
-  vuelve a crear y sus datos se descartan.
+  vuelve a crear y sus datos se descartan. Los ids de runtime nunca se reutilizan en un guardado.
 - El spawner es un `GFSaveable`: recibe su `save_id` del editor y tiene `scope`. Los
   saveables dentro de objetos creados se guardan bajo él (`<nivel>/drops/r3/item`),
   así que se pueden anidar spawners.

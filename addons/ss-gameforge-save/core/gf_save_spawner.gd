@@ -24,6 +24,7 @@ func spawn(scene: PackedScene) -> Node:
 		n.set_meta(META_SPAWN, "r%d" % _next)
 		_next += 1
 	add_child(n)
+	mark_changed()
 	return n
 
 
@@ -51,7 +52,7 @@ func collect(data: GFSaveData) -> void:
 		keep.append(rid)
 	var sk := get_scope_key()
 	var lid := get_local_id()
-	data.set_spawned(sk, lid, list)
+	data.set_spawned(sk, lid, list, _next)
 	data.prune_spawned(sk, lid, keep)
 
 
@@ -72,7 +73,7 @@ func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 	var have := {}
 	for c in get_spawned():
 		var rid := str(c.get_meta(META_SPAWN))
-		if wanted.has(rid):
+		if wanted.has(rid) and uid_text(c.scene_file_path) == str(wanted[rid].get("scene", "")):
 			have[rid] = c
 			if wanted[rid].has("transform"):
 				_write_transform(c, wanted[rid]["transform"])
@@ -96,7 +97,7 @@ func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 		if e.has("transform"):
 			_write_transform(n, e["transform"])
 		add_child(n)
-	_next = maxi(_next, top + 1)
+	_next = maxi(_next, maxi(top + 1, data.get_spawned_next(get_scope_key(), get_local_id())))
 
 
 ## Frees every spawned object and forgets them for good. The spawner and its
