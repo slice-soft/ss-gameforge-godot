@@ -19,6 +19,8 @@ enum Scope {
 ## Node metadata holding a scene instance's id. Written by the editor plugin on
 ## instanced scenes, so two copies of chest.tscn in one level are told apart.
 const META_IID := &"gf_save_iid"
+## Node metadata holding the runtime id of an object a GFSaveSpawner created.
+const META_SPAWN := &"gf_save_spawn"
 
 ## Emitted after saved data was applied to the target.
 signal loaded(data: Dictionary)
@@ -94,6 +96,9 @@ func get_scope_key() -> String:
 		return _scope_key
 	if scope == Scope.GLOBAL:
 		return GFSaveData.GLOBAL
+	var spawned := _spawn_root()
+	if spawned != null:
+		return (spawned.get_parent() as GFSaveable).get_scope_key()
 	var sc := _find_scope_node()
 	if sc != null:
 		return sc.get_key()
@@ -110,6 +115,7 @@ func get_local_id() -> String:
 		return _local_id
 	if scope == Scope.GLOBAL:
 		return String(save_id)
+	var spawned := _spawn_root()
 	var stop: Node = null
 	var sc := _find_scope_node()
 	if sc != null:
@@ -119,6 +125,9 @@ func get_local_id() -> String:
 	var parts: PackedStringArray = []
 	var n := get_target()
 	while n != null and n != stop:
+		if n == spawned:
+			parts.insert(0, (n.get_parent() as GFSaveable).get_local_id() + "/" + str(n.get_meta(META_SPAWN)))
+			break
 		if n.has_meta(META_IID):
 			parts.insert(0, str(n.get_meta(META_IID)))
 		n = n.get_parent()
@@ -281,6 +290,16 @@ static func _fit(current: Variant, value: Variant) -> Variant:
 		d.assign(value)
 		return d
 	return value
+
+
+# The nearest object (the target or above) created by a GFSaveSpawner, or null.
+func _spawn_root() -> Node:
+	var n := get_target()
+	while n != null:
+		if n.has_meta(META_SPAWN) and n.get_parent() is GFSaveSpawner:
+			return n
+		n = n.get_parent()
+	return null
 
 
 func _find_scope_node() -> GFSaveScope:

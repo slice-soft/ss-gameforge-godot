@@ -63,6 +63,44 @@ func reset_group(group: StringName) -> void:
 		reset.erase(g)
 
 
+## Stores the list of objects a GFSaveSpawner created at runtime.
+func set_spawned(scope: String, spawner_id: String, list: Array) -> void:
+	_scope(scope)["spawned"][spawner_id] = list
+
+
+## Returns a spawner's list, or null when there is none.
+func get_spawned(scope: String, spawner_id: String) -> Variant:
+	if not scopes.has(scope):
+		return null
+	return (scopes[scope]["spawned"] as Dictionary).get(spawner_id)
+
+
+## Forgets data, removals and reset entries of a spawner's objects whose runtime
+## id is not in keep (spawned objects that were freed).
+func prune_spawned(scope: String, spawner_id: String, keep: PackedStringArray) -> void:
+	if not scopes.has(scope):
+		return
+	var s: Dictionary = scopes[scope]
+	var prefix := spawner_id + "/"
+	var gone := func(local_id: Variant) -> bool:
+		var id := str(local_id)
+		if not id.begins_with(prefix):
+			return false
+		var rest := id.substr(prefix.length())
+		var slash := rest.find("/")
+		if slash < 0:
+			return false
+		return not keep.has(rest.substr(0, slash))
+	var objects: Dictionary = s["objects"]
+	for id in objects.keys():
+		if gone.call(id):
+			objects.erase(id)
+	s["removed"] = (s["removed"] as Array).filter(func(id): return not gone.call(id))
+	var reset: Dictionary = s["reset"]
+	for grp in reset.keys():
+		reset[grp] = (reset[grp] as Array).filter(func(id): return not gone.call(id))
+
+
 ## Forgets everything.
 func clear() -> void:
 	meta = {}
