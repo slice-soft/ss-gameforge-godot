@@ -57,6 +57,7 @@ var _registry: Dictionary = {}  # full id -> saveable Node
 var _waiting: Dictionary = {}  # full id -> Array of saveables waiting for that id
 var _migrations: Dictionary = {}  # int from_version -> Callable(Dictionary)
 var _slot_regex := RegEx.create_from_string("^[a-z0-9_]+$")
+var _reserved_regex := RegEx.create_from_string("^(con|prn|aux|nul|com[1-9]|lpt[1-9])$")  # Windows device names
 var _autosave_timer: Timer
 
 
@@ -162,6 +163,8 @@ func list_slots() -> Array[Dictionary]:
 
 ## Forgets the live save. Objects already in the tree keep their state.
 func new_game() -> void:
+	if _autosave_timer != null:
+		_autosave_timer.stop()
 	data = GFSaveData.new()
 	data.save_version = save_version
 	current_slot = &""
@@ -342,10 +345,10 @@ func _fail(slot: StringName, err: Error) -> Error:
 
 
 func _valid_slot(slot: StringName, report := true) -> bool:
-	if _slot_regex.search(String(slot)) != null:
+	if _slot_regex.search(String(slot)) != null and _reserved_regex.search(String(slot)) == null:
 		return true
 	if report:
-		push_error("[GFSave] Invalid slot id '%s': use lowercase letters, digits and _" % slot)
+		push_error("[GFSave] Invalid slot id '%s': use lowercase letters, digits and _, not a reserved name (con, nul, com1...)" % slot)
 	return false
 
 

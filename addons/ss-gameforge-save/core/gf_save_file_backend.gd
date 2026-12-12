@@ -9,7 +9,7 @@ class_name GFSaveFileBackend
 extends GFSaveBackend
 
 enum Encoding {
-	BINARY,  ## Compact; FileAccess.store_var without objects.
+	BINARY,  ## Compact; var_to_bytes without objects.
 	TEXT,    ## Readable JSON (JSON.from_native) that keeps Vector2, Color and other types.
 }
 
@@ -50,7 +50,7 @@ func read(slot: StringName) -> Dictionary:
 		if d is Dictionary:
 			push_warning("[GFSave] Save restored from backup: %s" % bak)
 			return {"status": LoadStatus.RECOVERED_FROM_BACKUP, "data": d}
-	if main_exists:
+	if main_exists or FileAccess.file_exists(bak):
 		return {"status": LoadStatus.CORRUPT, "data": {}}
 	return {"status": LoadStatus.MISSING, "data": {}}
 
@@ -111,8 +111,14 @@ func _decode_file(path: String) -> Variant:
 	var bytes := FileAccess.get_file_as_bytes(path)
 	if bytes.is_empty():
 		return null
-	if bytes[0] == 0x7B:  # "{"
-		var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
+	# Text saves may start with a UTF-8 BOM or whitespace (edited by hand).
+	var start := 0
+	if bytes.size() >= 3 and bytes[0] == 0xEF and bytes[1] == 0xBB and bytes[2] == 0xBF:
+		start = 3
+	while start < bytes.size() and bytes[start] in [0x20, 0x09, 0x0A, 0x0D]:
+		start += 1
+	if start < bytes.size() and bytes[start] == 0x7B:  # "{"
+		var parsed: Variant = JSON.parse_string(bytes.slice(start).get_string_from_utf8())
 		if parsed == null:
 			return null
 		return JSON.to_native(parsed, false)
