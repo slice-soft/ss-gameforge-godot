@@ -112,7 +112,8 @@ GameEvents.i.listen(self, {GameEvents.i.player_died: _on_player_died})
 Each object saves itself: add a `GFSaveable` under a chest, a coin or the player and
 list what to save. Rename-safe ids, per-level scope, permanent removal for collectibles
 and bosses, reset groups, slots with metadata for slot screens, debounced autosave,
-migrations and safe writes.
+migrations and safe writes. `GFSaveSpawner` brings back objects created at runtime, and
+`GFSaveOverlay` lists live saveables while playing.
 
 ```gdscript
 $GFSaveable.remove_permanently()   # a collected coin never comes back

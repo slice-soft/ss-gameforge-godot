@@ -63,6 +63,7 @@ decisión de diseño de niveles:
 | Jefe / mini-jefe | `GFSaveable` + `remove_permanently()` al derrotarlo | queda derrotado |
 | Muro rompible, atajo, palanca | `GFSaveable` con `properties = [open]` | queda abierto |
 | Jugador, inventario | `GFSaveable` con `scope = GLOBAL` | los mismos datos en todos los niveles |
+| Ítem soltado, trampa colocada, invocación | creado con `GFSaveSpawner.spawn()` | vuelve donde estaba |
 
 ### Grupos de reseteo
 
@@ -90,6 +91,7 @@ Los jefes no tienen grupo, así que siguen derrotados.
 | `remove_permanently()` | Libera al padre y evita que vuelva. |
 | `_get_save_data() -> Dictionary` / `_load_save_data(data)` | Sobrescríbelos para guardar algo propio. |
 | `get_full_id()` | El id en el archivo (`uid://.../3fa1/chest`). |
+| `is_changed()` | Verdadero tras `mark_changed()` hasta el siguiente guardado exitoso. |
 
 Señal: `loaded(data)`, emitida tras aplicar los datos guardados.
 
@@ -101,12 +103,13 @@ reinicia valores no pisa lo que se cargó.
 | Miembro | Qué hace |
 |---|---|
 | `GFSave.i` / `GFSave.ensure(root)` | La instancia activa. |
-| `save_slot(slot)` / `load_slot(slot)` | Guarda o carga un slot. Ids de slot: minúsculas, dígitos, `_`. |
+| `save_slot(slot)` / `load_slot(slot)` | Guarda o carga un slot. Ids de slot: minúsculas, dígitos, `_`; se rechazan los nombres de dispositivo de Windows (`con`, `nul`, `com1`...). |
 | `delete_slot(slot)` / `has_slot(slot)` | Gestión de slots. |
 | `list_slots() -> Array[Dictionary]` | Meta de cada slot, el más reciente primero. |
 | `read_slot_meta(slot)` | Meta de un slot, sin cargarlo. |
 | `current_slot` | Último slot guardado o cargado. |
-| `new_game()` | Olvida la partida en memoria. |
+| `new_game()` | Olvida la partida en memoria y cancela un autoguardado pendiente. |
+| `last_save_time` | Hora unix del último guardado exitoso, `0` antes del primero. |
 | `autosave_enabled`, `autosave_delay`, `autosave_slot` | Ajustes del autoguardado (`true`, `2.0`, `autosave`). |
 | `autosave()` | Escribe el autoguardado ya (un checkpoint). |
 | `adopt_autosave(slot)` | Copia el autoguardado a un slot. |
@@ -158,6 +161,40 @@ Dentro de una misma sesión, un nivel que dejas guarda su estado en memoria, as�
 volver no requiere cargar. Cargar un slot también reinicia los objetos vivos de los que
 el slot no tiene datos, así que nada de la sesión anterior se cuela en la partida cargada.
 
+## Objetos creados en juego (`GFSaveSpawner`)
+
+Los objetos creados mientras se juega (un ítem que suelta el jugador, una antorcha
+colocada, un aliado invocado) no están en ningún archivo de escena, así que nada los
+traería de vuelta. Créalos con un `GFSaveSpawner`:
+
+```gdscript
+@onready var drops: GFSaveSpawner = $Drops
+
+func drop_item(scene: PackedScene, at: Vector2) -> void:
+	var item: Node2D = drops.spawn(scene)
+	item.position = at
+```
+
+| Miembro | Qué hace |
+|---|---|
+| `spawn(scene) -> Node` | Crea `scene` como hijo, lo registra y arranca la cuenta del autoguardado. |
+| `get_spawned() -> Array[Node]` | Objetos registrados que siguen vivos. |
+| `remove_permanently()` | Libera todos los objetos creados y los olvida; el spawner se queda. |
+
+- El spawner guarda la escena de cada objeto (`uid://`) y su transform relativo al
+  spawner (`transform` para Node2D/Node3D, `position` para Control). Lo demás lo
+  guardan los `GFSaveable` que lleve dentro, como siempre.
+- Al cargar, o al volver al nivel, el spawner crea los objetos que faltan, mueve los
+  que siguen y libera los que el guardado no tiene.
+- Un objeto liberado de cualquier forma (`queue_free()`, `remove_permanently()`) no se
+  vuelve a crear y sus datos se descartan. Los ids de runtime nunca se reutilizan en un guardado.
+- El spawner es un `GFSaveable`: recibe su `save_id` del editor y tiene `scope`. Los
+  saveables dentro de objetos creados se guardan bajo él (`<nivel>/drops/r3/item`),
+  así que se pueden anidar spawners.
+- Los hijos que agregues al spawner en el editor nunca se tocan.
+- Las escenas deben estar guardadas en un archivo: una `PackedScene` sin guardar se
+  crea pero no se registra, con un aviso.
+
 ## Alcances e ids
 
 - Un saveable con `scope = SCENE` pertenece al archivo de escena más externo en el que
@@ -204,3 +241,12 @@ Un guardado de una versión más nueva se rechaza (`failed` con `ERR_FILE_UNRECO
 
 Para guardar en otro lugar (una API de plataforma, la nube), extiende `GFSaveBackend`
 y asígnalo a `GFSave.i.backend`.
+
+## Overlay de depuración
+
+Agrega un `GFSaveOverlay` (un `CanvasLayer`) en cualquier parte de la escena en juego.
+Muestra el slot actual, hace cuánto se guardó y si hay un autoguardado pendiente, y
+luego una fila por saveable vivo: su id (con el `uid://` acortado), su alcance y un
+`*` cuando cambió desde el último guardado. Exports: `toggle_action`,
+`show_in_release`, `screen_offset`, `font_size`. Oculto en builds de release salvo que
+`show_in_release` esté activo.

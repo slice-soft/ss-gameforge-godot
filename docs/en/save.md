@@ -62,6 +62,7 @@ Only objects with a `GFSaveable` persist. Genre rules are a level-design choice:
 | Boss / mini-boss | `GFSaveable` + `remove_permanently()` on defeat | stays defeated |
 | Breakable wall, shortcut, lever | `GFSaveable` with `properties = [open]` | stays open |
 | Player, inventory | `GFSaveable` with `scope = GLOBAL` | same data in every level |
+| Dropped item, placed trap, summon | created with `GFSaveSpawner.spawn()` | comes back where it was |
 
 ### Reset groups
 
@@ -89,6 +90,7 @@ Bosses have no group, so they stay defeated.
 | `remove_permanently()` | Frees the parent and keeps it from coming back. |
 | `_get_save_data() -> Dictionary` / `_load_save_data(data)` | Override to save something custom. |
 | `get_full_id()` | The id in the save file (`uid://.../3fa1/chest`). |
+| `is_changed()` | True after `mark_changed()` until the next successful save. |
 
 Signal: `loaded(data)`, emitted after saved data was applied.
 
@@ -100,12 +102,13 @@ does not overwrite what was loaded.
 | Member | What it does |
 |---|---|
 | `GFSave.i` / `GFSave.ensure(root)` | The active instance. |
-| `save_slot(slot)` / `load_slot(slot)` | Save or load a slot. Slot ids: lowercase letters, digits, `_`. |
+| `save_slot(slot)` / `load_slot(slot)` | Save or load a slot. Slot ids: lowercase letters, digits, `_`; Windows device names (`con`, `nul`, `com1`...) are refused. |
 | `delete_slot(slot)` / `has_slot(slot)` | Manage slots. |
 | `list_slots() -> Array[Dictionary]` | Meta of every slot, newest first. |
 | `read_slot_meta(slot)` | One slot's meta, without loading it. |
 | `current_slot` | Slot last saved or loaded. |
-| `new_game()` | Forgets the live save. |
+| `new_game()` | Forgets the live save and cancels a pending autosave. |
+| `last_save_time` | Unix time of the last successful save, `0` before the first. |
 | `autosave_enabled`, `autosave_delay`, `autosave_slot` | Autosave settings (`true`, `2.0`, `autosave`). |
 | `autosave()` | Writes the autosave now (a checkpoint). |
 | `adopt_autosave(slot)` | Copies the autosave into a slot. |
@@ -156,6 +159,40 @@ Within one session, a level you leave keeps its state in memory, so coming back
 needs no load. Loading a slot also resets live objects that the slot has no data
 for, so nothing from the previous session leaks into the loaded game.
 
+## Runtime spawns (`GFSaveSpawner`)
+
+Objects created while playing (an item the player drops, a placed torch, a summoned
+ally) are not in any scene file, so nothing would bring them back. Create them through
+a `GFSaveSpawner` instead:
+
+```gdscript
+@onready var drops: GFSaveSpawner = $Drops
+
+func drop_item(scene: PackedScene, at: Vector2) -> void:
+	var item: Node2D = drops.spawn(scene)
+	item.position = at
+```
+
+| Member | What it does |
+|---|---|
+| `spawn(scene) -> Node` | Creates `scene` as a child, tracks it and starts the autosave countdown. |
+| `get_spawned() -> Array[Node]` | Tracked objects that are alive. |
+| `remove_permanently()` | Frees every spawned object and forgets them; the spawner stays. |
+
+- The spawner saves each object's scene (`uid://`) and its transform relative to the
+  spawner (`transform` for Node2D/Node3D, `position` for Control). Anything else is
+  saved by the `GFSaveable`s inside the object, as usual.
+- On load, or when the level comes back, the spawner creates the missing objects,
+  moves the ones that are still there and frees the ones the save does not have.
+- An object freed in any way (`queue_free()`, `remove_permanently()`) is not created
+  again, and its saved data is dropped. Runtime ids are never reused within a save.
+- The spawner is a `GFSaveable`: it gets its `save_id` from the editor and has a
+  `scope`. Saveables inside spawned objects are saved under it
+  (`<level>/drops/r3/item`), so spawners can be nested.
+- Children you add to the spawner in the editor are never touched.
+- Scenes must be saved to a file: an unsaved `PackedScene` is created but not tracked,
+  with a warning.
+
 ## Scopes and ids
 
 - A saveable with `scope = SCENE` belongs to the outermost scene file it is in
@@ -201,3 +238,11 @@ A save from a newer version is refused (`failed` with `ERR_FILE_UNRECOGNIZED`).
 
 To store saves elsewhere (a platform API, the cloud), extend `GFSaveBackend` and
 assign it to `GFSave.i.backend`.
+
+## Debug overlay
+
+Add a `GFSaveOverlay` (a `CanvasLayer`) anywhere in the running scene. It shows the
+current slot, how long ago the game was saved and whether an autosave is pending,
+then one row per live saveable: its id (the `uid://` shortened), its scope and a `*`
+when it changed since the last save. Exports: `toggle_action`, `show_in_release`,
+`screen_offset`, `font_size`. Hidden in release builds unless `show_in_release` is on.

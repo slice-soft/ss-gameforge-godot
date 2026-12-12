@@ -50,11 +50,14 @@ var backend: GFSaveBackend = GFSaveFileBackend.new()
 var data := GFSaveData.new()
 ## Slot last saved or loaded (not the autosave slot when saving to it). Empty in a new game.
 var current_slot: StringName = &""
+## Unix time of the last successful save (any slot). 0 when nothing was saved yet.
+var last_save_time: int = 0
 
 var _registry: Dictionary = {}  # full id -> saveable Node
 var _waiting: Dictionary = {}  # full id -> Array of saveables waiting for that id
 var _migrations: Dictionary = {}  # int from_version -> Callable(Dictionary)
 var _slot_regex := RegEx.create_from_string("^[a-z0-9_]+$")
+var _reserved_regex := RegEx.create_from_string("^(con|prn|aux|nul|com[1-9]|lpt[1-9])$")  # Windows device names
 var _autosave_timer: Timer
 
 
@@ -78,8 +81,13 @@ func save_slot(slot: StringName) -> Error:
 	data.meta = meta
 	data.save_version = save_version
 	var err := backend.write(slot, data.to_dict(), meta)
-	if err == OK and slot != autosave_slot:
-		current_slot = slot
+	if err == OK:
+		last_save_time = meta.timestamp
+		for s in get_registered():
+			if s.has_method(&"_mark_saved"):
+				s._mark_saved()
+		if slot != autosave_slot:
+			current_slot = slot
 	_log("save %s: %s" % [slot, error_string(err)])
 	saved.emit(slot, err)
 	if err != OK:
@@ -155,6 +163,8 @@ func list_slots() -> Array[Dictionary]:
 
 ## Forgets the live save. Objects already in the tree keep their state.
 func new_game() -> void:
+	if _autosave_timer != null:
+		_autosave_timer.stop()
 	data = GFSaveData.new()
 	data.save_version = save_version
 	current_slot = &""
@@ -335,10 +345,10 @@ func _fail(slot: StringName, err: Error) -> Error:
 
 
 func _valid_slot(slot: StringName, report := true) -> bool:
-	if _slot_regex.search(String(slot)) != null:
+	if _slot_regex.search(String(slot)) != null and _reserved_regex.search(String(slot)) == null:
 		return true
 	if report:
-		push_error("[GFSave] Invalid slot id '%s': use lowercase letters, digits and _" % slot)
+		push_error("[GFSave] Invalid slot id '%s': use lowercase letters, digits and _, not a reserved name (con, nul, com1...)" % slot)
 	return false
 
 

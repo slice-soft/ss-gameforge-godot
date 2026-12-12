@@ -19,6 +19,8 @@ enum Scope {
 ## Node metadata holding a scene instance's id. Written by the editor plugin on
 ## instanced scenes, so two copies of chest.tscn in one level are told apart.
 const META_IID := &"gf_save_iid"
+## Node metadata holding the runtime id of an object a GFSaveSpawner created.
+const META_SPAWN := &"gf_save_spawn"
 
 ## Emitted after saved data was applied to the target.
 signal loaded(data: Dictionary)
@@ -48,6 +50,7 @@ var _local_id := ""
 var _registered := false
 var _removed := false
 var _warned: Dictionary = {}
+var _changed := false
 var _initial: Variant = null  # target state before any saved data was applied
 
 
@@ -94,6 +97,9 @@ func get_scope_key() -> String:
 		return _scope_key
 	if scope == Scope.GLOBAL:
 		return GFSaveData.GLOBAL
+	var spawned := _spawn_root()
+	if spawned != null:
+		return (spawned.get_parent() as GFSaveable).get_scope_key()
 	var sc := _find_scope_node()
 	if sc != null:
 		return sc.get_key()
@@ -110,6 +116,7 @@ func get_local_id() -> String:
 		return _local_id
 	if scope == Scope.GLOBAL:
 		return String(save_id)
+	var spawned := _spawn_root()
 	var stop: Node = null
 	var sc := _find_scope_node()
 	if sc != null:
@@ -119,6 +126,9 @@ func get_local_id() -> String:
 	var parts: PackedStringArray = []
 	var n := get_target()
 	while n != null and n != stop:
+		if n == spawned:
+			parts.insert(0, (n.get_parent() as GFSaveable).get_local_id() + "/" + str(n.get_meta(META_SPAWN)))
+			break
 		if n.has_meta(META_IID):
 			parts.insert(0, str(n.get_meta(META_IID)))
 		n = n.get_parent()
@@ -133,7 +143,7 @@ func get_full_id() -> String:
 
 ## Writes the target's current data into data (GFSave does it on save and unload).
 func collect(data: GFSaveData) -> void:
-	if _removed or get_target() == null:
+	if _removed or get_target() == null or _in_freed_spawn():
 		return
 	var raw := _get_save_data()
 	var dropped := PackedStringArray()
@@ -149,7 +159,7 @@ func collect(data: GFSaveData) -> void:
 ## never keeps state from the previous session.
 func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 	var target := get_target()
-	if target == null:
+	if target == null or _removed:
 		return
 	if data.is_removed(get_scope_key(), get_local_id()):
 		_removed = true
@@ -169,7 +179,13 @@ func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 ## Call after a meaningful change: it starts the autosave countdown.
 func mark_changed() -> void:
 	if is_instance_valid(_save) and _registered:
+		_changed = true
 		_save.request_autosave()
+
+
+## True after mark_changed() until the next successful save.
+func is_changed() -> bool:
+	return _changed
 
 
 ## Frees the target and makes sure it does not come back when its scene loads
@@ -184,6 +200,15 @@ func remove_permanently() -> void:
 	_removed = true
 	if target != null:
 		target.queue_free()
+
+
+## Stops saving this object without writing its data: it unregisters and its
+## exit from the tree changes nothing (used by GFSaveSpawner on objects it frees).
+func detach() -> void:
+	if is_instance_valid(_save):
+		_save.unregister(self)
+	_registered = false
+	_removed = true
 
 
 ## Override to choose what to save. Default: the listed properties.
@@ -263,6 +288,11 @@ func _first_apply() -> void:
 	apply(_save.data, false)
 
 
+# Called by GFSave after a successful save.
+func _mark_saved() -> void:
+	_changed = false
+
+
 # Called by GFSave when another saveable with the same id left the tree and this
 # one, which was waiting, takes its place.
 func _promote() -> void:
@@ -281,6 +311,27 @@ static func _fit(current: Variant, value: Variant) -> Variant:
 		d.assign(value)
 		return d
 	return value
+
+
+# The nearest object (the target or above) created by a GFSaveSpawner, or null.
+func _spawn_root() -> Node:
+	var n := get_target()
+	while n != null:
+		if n.has_meta(META_SPAWN) and n.get_parent() is GFSaveSpawner:
+			return n
+		n = n.get_parent()
+	return null
+
+
+# True inside an object a GFSaveSpawner created that is being freed: its data
+# must not be written (the spawner drops it).
+func _in_freed_spawn() -> bool:
+	var n := get_target()
+	while n != null:
+		if n.has_meta(META_SPAWN) and n.get_parent() is GFSaveSpawner and n.is_queued_for_deletion():
+			return true
+		n = n.get_parent()
+	return false
 
 
 func _find_scope_node() -> GFSaveScope:
