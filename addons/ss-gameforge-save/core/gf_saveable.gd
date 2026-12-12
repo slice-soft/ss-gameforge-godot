@@ -195,6 +195,15 @@ func remove_permanently() -> void:
 		target.queue_free()
 
 
+## Stops saving this object without writing its data: it unregisters and its
+## exit from the tree changes nothing (used by GFSaveSpawner on objects it frees).
+func detach() -> void:
+	if is_instance_valid(_save):
+		_save.unregister(self)
+	_registered = false
+	_removed = true
+
+
 ## Override to choose what to save. Default: the listed properties.
 func _get_save_data() -> Dictionary:
 	var out := {}

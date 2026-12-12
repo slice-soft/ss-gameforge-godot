@@ -127,7 +127,7 @@ static func _with_id(sv: GFSaveable, scene_root: Node, id: String) -> String:
 
 
 static func _base_name(sv: GFSaveable) -> String:
-	var t := sv.get_parent()
+	var t: Node = sv if sv is GFSaveSpawner else sv.get_parent()
 	var raw := String(t.name if t != null else sv.name).to_snake_case().to_lower()
 	var s := RegEx.create_from_string("[^a-z0-9]+").sub(raw, "_", true).strip_edges().trim_prefix("_").trim_suffix("_")
 	return s if s != "" else "object"
