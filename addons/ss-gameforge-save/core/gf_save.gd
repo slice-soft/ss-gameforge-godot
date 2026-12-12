@@ -50,6 +50,8 @@ var backend: GFSaveBackend = GFSaveFileBackend.new()
 var data := GFSaveData.new()
 ## Slot last saved or loaded (not the autosave slot when saving to it). Empty in a new game.
 var current_slot: StringName = &""
+## Unix time of the last successful save (any slot). 0 when nothing was saved yet.
+var last_save_time: int = 0
 
 var _registry: Dictionary = {}  # full id -> saveable Node
 var _waiting: Dictionary = {}  # full id -> Array of saveables waiting for that id
@@ -78,8 +80,13 @@ func save_slot(slot: StringName) -> Error:
 	data.meta = meta
 	data.save_version = save_version
 	var err := backend.write(slot, data.to_dict(), meta)
-	if err == OK and slot != autosave_slot:
-		current_slot = slot
+	if err == OK:
+		last_save_time = meta.timestamp
+		for s in get_registered():
+			if s.has_method(&"_mark_saved"):
+				s._mark_saved()
+		if slot != autosave_slot:
+			current_slot = slot
 	_log("save %s: %s" % [slot, error_string(err)])
 	saved.emit(slot, err)
 	if err != OK:

@@ -50,6 +50,7 @@ var _local_id := ""
 var _registered := false
 var _removed := false
 var _warned: Dictionary = {}
+var _changed := false
 var _initial: Variant = null  # target state before any saved data was applied
 
 
@@ -178,7 +179,13 @@ func apply(data: GFSaveData, restore_initial: bool = true) -> void:
 ## Call after a meaningful change: it starts the autosave countdown.
 func mark_changed() -> void:
 	if is_instance_valid(_save) and _registered:
+		_changed = true
 		_save.request_autosave()
+
+
+## True after mark_changed() until the next successful save.
+func is_changed() -> bool:
+	return _changed
 
 
 ## Frees the target and makes sure it does not come back when its scene loads
@@ -279,6 +286,11 @@ func _first_apply() -> void:
 	if _initial == null:
 		_initial = GFSaveBackend.sanitize(_get_save_data())
 	apply(_save.data, false)
+
+
+# Called by GFSave after a successful save.
+func _mark_saved() -> void:
+	_changed = false
 
 
 # Called by GFSave when another saveable with the same id left the tree and this
