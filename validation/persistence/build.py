@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Exports the validation game with the addons of this checkout.
+
+    python3 build.py --godot godot --out build [--platforms linux windows macos]
+
+The project is assembled in <out>/project, so nothing is written next to the
+sources. Only the needed export templates are downloaded, not the whole package.
+"""
+import argparse
+import io
+import pathlib
+import shutil
+import subprocess
+import urllib.request
+import zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+ADDONS = ["ss-gameforge-singleton", "ss-gameforge-save", "ss-gameforge-settings"]
+TARGETS = {  # platform: (template, exported file)
+    "linux": ("linux_release.x86_64", "validation.x86_64"),
+    "windows": ("windows_release_x86_64.exe", "validation.exe"),
+    "macos": ("macos.zip", "validation.zip"),
+}
+
+
+class RemoteFile(io.RawIOBase):
+    """A file on a server that supports Range requests, enough for zipfile."""
+
+    def __init__(self, url):
+        head = urllib.request.urlopen(urllib.request.Request(url, method="HEAD"))
+        self.url, self.size, self.pos = head.url, int(head.headers["Content-Length"]), 0
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, offset, whence=io.SEEK_SET):
+        self.pos = offset + {io.SEEK_SET: 0, io.SEEK_CUR: self.pos, io.SEEK_END: self.size}[whence]
+        return self.pos
+
+    def readinto(self, buffer):
+        if self.pos >= self.size:
+            return 0
+        end = min(self.pos + len(buffer), self.size) - 1
+        request = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{end}"})
+        with urllib.request.urlopen(request) as response:
+            if response.status != 206:
+                raise OSError("the server ignored the Range request")
+            data = response.read()
+        buffer[: len(data)] = data
+        self.pos += len(data)
+        return len(data)
+
+
+def fetch_templates(version, platforms, cache):
+    cache.mkdir(parents=True, exist_ok=True)
+    missing = [TARGETS[p][0] for p in platforms if not (cache / TARGETS[p][0]).exists()]
+    if not missing:
+        return
+    url = (
+        "https://github.com/godotengine/godot/releases/download/"
+        f"{version}-stable/Godot_v{version}-stable_export_templates.tpz"
+    )
+    remote = io.BufferedReader(RemoteFile(url), 8 * 1024 * 1024)
+    with zipfile.ZipFile(remote) as package:
+        for name in missing:
+            print("downloading template", name, flush=True)
+            partial = cache / (name + ".part")
+            with package.open(f"templates/{name}") as source, open(partial, "wb") as target:
+                shutil.copyfileobj(source, target, 1024 * 1024)
+            partial.chmod(0o755)
+            partial.rename(cache / name)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--godot", default="godot")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("build"))
+    parser.add_argument("--templates", type=pathlib.Path, help="template cache (default: <out>/templates)")
+    parser.add_argument("--platforms", nargs="+", choices=TARGETS, default=list(TARGETS))
+    args = parser.parse_args()
+
+    out = args.out.resolve()
+    full = subprocess.run([args.godot, "--version"], capture_output=True, text=True, check=True).stdout.strip()
+    version = full.split(".stable")[0]
+    cache = (args.templates or out / "templates").resolve() / version
+    fetch_templates(version, args.platforms, cache)
+
+    project = out / "project"
+    shutil.rmtree(project, ignore_errors=True)
+    shutil.copytree(HERE / "project", project)
+    for addon in ADDONS:
+        shutil.copytree(HERE.parents[1] / "addons" / addon, project / "addons" / addon)
+    (project / "templates").mkdir()
+    (project / "templates" / ".gdignore").touch()
+    for platform in args.platforms:
+        shutil.copy2(cache / TARGETS[platform][0], project / "templates")
+
+    subprocess.run([args.godot, "--headless", "--path", project, "--import"], check=True)
+    for platform in args.platforms:
+        target = out / platform / TARGETS[platform][1]
+        shutil.rmtree(target.parent, ignore_errors=True)
+        target.parent.mkdir(parents=True)
+        subprocess.run([args.godot, "--headless", "--path", project, "--export-release", platform, target], check=True)
+        if not target.exists():
+            raise SystemExit(f"{platform}: the export did not produce {target}")
+        print(f"{platform}: {target} ({target.stat().st_size // 1024 // 1024} MiB, Godot {full})", flush=True)
+
+
+if __name__ == "__main__":
+    main()
