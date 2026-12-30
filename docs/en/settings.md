@@ -208,7 +208,8 @@ A file without a version counts as version 0.
 > Call `save_now()` when the player leaves the options menu.
 
 > Platform note: replacing the file by rename is verified on macOS and on the Web
-> (Chromium and WebKit). Windows, Linux and mobile are not verified yet; if the rename fails, the old file is removed and
+> (Chromium and WebKit), and on the Android emulator. Windows, Linux, iOS and real
+> phones are not verified yet; if the rename fails, the old file is removed and
 > the rename is retried only when the backup copy succeeded.
 
 ## Appliers

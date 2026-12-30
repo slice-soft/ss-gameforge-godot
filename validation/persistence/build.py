@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Exports the validation game with the addons of this checkout.
 
-    python3 build.py --godot godot --out build [--platforms linux windows macos web]
+    python3 build.py --godot godot --out build [--platforms linux windows macos web android]
 
 The project is assembled in <out>/project, so nothing is written next to the
 sources. Only the needed export templates are downloaded, not the whole package.
+Android also needs ANDROID_HOME (with build-tools) and JAVA_HOME.
 """
 import argparse
 import io
+import os
 import pathlib
 import shutil
 import subprocess
@@ -21,6 +23,7 @@ TARGETS = {  # platform: (template, exported file)
     "windows": ("windows_release_x86_64.exe", "validation.exe"),
     "macos": ("macos.zip", "validation.zip"),
     "web": ("web_nothreads_release.zip", "index.html"),
+    "android": ("android_release.apk", "validation.apk"),
 }
 
 
@@ -78,6 +81,34 @@ def fetch_templates(version, platforms, cache):
             partial.rename(cache / name)
 
 
+def android_environment(version, out):
+    """Godot only takes the SDK paths from its editor settings: use a home of its own."""
+    java, sdk = os.environ["JAVA_HOME"], os.environ["ANDROID_HOME"]
+    home, key = out / "home", out / "release.keystore"
+    settings = f"""[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/java_sdk_path = "{java}"
+export/android/android_sdk_path = "{sdk}"
+"""
+    for folder in (home / "godot", home / "Library" / "Application Support" / "Godot"):  # Linux, macOS
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"editor_settings-{'.'.join(version.split('.')[:2])}.tres").write_text(settings, encoding="utf-8")
+    if not key.exists():
+        subprocess.run([
+            pathlib.Path(java, "bin", "keytool"), "-genkeypair", "-keystore", key, "-alias", "validation",
+            "-storepass", "validation", "-keypass", "validation", "-dname", "CN=validation",
+            "-keyalg", "RSA", "-validity", "10000",
+        ], check=True)
+    return {
+        **os.environ,
+        **dict.fromkeys(("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"), str(home)),
+        "GODOT_ANDROID_KEYSTORE_RELEASE_PATH": str(key),
+        "GODOT_ANDROID_KEYSTORE_RELEASE_USER": "validation",
+        "GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD": "validation",
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", default="godot")
@@ -107,7 +138,11 @@ def main():
         target = out / platform / TARGETS[platform][1]
         shutil.rmtree(target.parent, ignore_errors=True)
         target.parent.mkdir(parents=True)
-        subprocess.run([args.godot, "--headless", "--path", project, "--export-release", platform, target], check=True)
+        subprocess.run(
+            [args.godot, "--headless", "--path", project, "--export-release", platform, target],
+            check=True,
+            env=android_environment(version, out) if platform == "android" else None,
+        )
         if not target.exists():
             raise SystemExit(f"{platform}: the export did not produce {target}")
         print(f"{platform}: {target} ({target.stat().st_size // 1024 // 1024} MiB, Godot {full})", flush=True)

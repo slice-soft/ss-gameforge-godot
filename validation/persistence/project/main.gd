@@ -9,6 +9,9 @@ extends Node
 ## On the Web run_web.py opens the game in a browser instead. Results and finished
 ## writes go to the console, because writing a file would start another sync, and
 ## there are three more phases: once, pending and pending_check.
+##
+## On Android run_android.py starts it. Godot takes no arguments from outside there,
+## so they come in a system property, and the results go to the system log.
 
 const SAVES := "user://saves"
 const SETTINGS := "user://settings.cfg"
@@ -24,19 +27,28 @@ var _args: Dictionary[String, String] = {}
 var _out: FileAccess
 var _ack: FileAccess
 var _web := OS.has_feature("web")
+var _android := OS.has_feature("android")
 var _save: GFSave
 var _settings: GFSettings
 var _hero: Node
 
 
 func _ready() -> void:
-	for arg in OS.get_cmdline_user_args():
+	var game_args := OS.get_cmdline_user_args()
+	if _android:
+		var output: Array = []
+		OS.execute("getprop", ["debug.gameforge.args"], output)
+		game_args = "".join(output).strip_edges().split(" ", false)
+		_args.ack = "user://ack.txt"
+	for arg in game_args:
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		_args[parts[0]] = parts[1] if parts.size() > 1 else ""
-	if not _web:
+	if _android:
+		print("RUN ", _args.get("run", "?"))
+	elif not _web:
 		_out = FileAccess.open(_args.get("out", "user://report.txt"), FileAccess.WRITE)
 	var phase: String = _args.get("phase", "")
-	if phase == "first":
+	if phase in ["first", "pending"]:
 		_wipe()
 	if phase in ["kill", "once"]:
 		_write_until_killed(phase)
@@ -56,16 +68,22 @@ func _ready() -> void:
 			_save_cases()
 			_settings_cases()
 		"pending":
-			# Changes that are still waiting to be saved when the tab closes.
+			# Changes that are still waiting to be saved when the game is closed.
 			_settings.set_value(&"audio/master", 0.5)
 			_hero.items = ["pending"] as Array[String]
 			_save.request_autosave()
 			_info("done", phase)
 			return
 		"pending_check":
-			_info("closing the tab with an autosave pending", "saved" if _save.has_slot(&"autosave") else "lost")
-			_info("closing the tab with a setting pending",
-				"saved" if _settings.last_load_status == SettingsStatus.LOADED else "lost")
+			var autosaved: bool = _save.load_slot(&"autosave") == OK and _hero.items == ["pending"]
+			var configured: bool = _settings.last_load_status == SettingsStatus.LOADED and _settings.get_value(&"audio/master") == 0.5
+			if _web:
+				_info("closing the tab with an autosave pending", "saved" if autosaved else "lost")
+				_info("closing the tab with a setting pending", "saved" if configured else "lost")
+			else:
+				var how: String = _args.get("how", "").replace("_", " ")
+				_check(how + ": pending autosave kept", autosaved)
+				_check(how + ": pending setting kept", configured)
 		_:
 			_check("known phase", false)
 	_info("done", phase)
@@ -344,6 +362,8 @@ func _record(what: String, n: int) -> void:
 	if _web:
 		print("ACK %s %d" % [what, n])
 		return
+	if _android:
+		print("ACK %s %d" % [what, n])
 	_ack.store_string("%s %d ;\n" % [what, n])
 	_ack.flush()
 
