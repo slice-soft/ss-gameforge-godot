@@ -207,8 +207,13 @@ Un archivo sin versión cuenta como versión 0.
 | `CORRUPT_USING_DEFAULTS` | El archivo estaba dañado y no había backup: valores por defecto. |
 | `NEWER_VERSION` | El archivo venía de una versión más nueva del schema, o faltaba una migración. En ambos casos se lee en lo posible y se copia a `.v<N>` antes del primer guardado. |
 
-> Nota de plataformas: reemplazar el archivo con rename está verificado en macOS.
-> Windows, Linux, móvil y Web todavía no; si el rename falla, el archivo anterior se borra
+> En la Web, Godot copia los archivos al almacenamiento del navegador un momento después de
+> cada escritura. Un cambio hecho justo antes de cerrar la pestaña, o que seguía pendiente
+> al salir del juego, se pierde. Llama a `save_now()` cuando el jugador salga del menú de
+> opciones.
+
+> Nota de plataformas: reemplazar el archivo con rename está verificado en macOS y en la
+> Web (Chromium y WebKit). Windows, Linux y móvil todavía no; si el rename falla, el archivo anterior se borra
 > y se reintenta solo cuando la copia de backup salió bien.
 
 ## Appliers

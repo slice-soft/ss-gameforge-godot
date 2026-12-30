@@ -5,17 +5,25 @@ extends Node
 ##     game --headless -- --phase=<first|second|cases|kill> --out=<file> [--ack=<file>]
 ##
 ## Results go to --out, one per line: "PASS name", "FAIL name", "INFO name value".
+##
+## On the Web run_web.py opens the game in a browser instead. Results and finished
+## writes go to the console, because writing a file would start another sync, and
+## there are three more phases: once, pending and pending_check.
 
 const SAVES := "user://saves"
 const SETTINGS := "user://settings.cfg"
 ## Big enough for a kill to land in the middle of writing the file itself.
 const BLOB_SIZE := 8 * 1024 * 1024
+const WEB_BLOB_SIZE := 1024 * 1024
+const SMALL_BLOB_SIZE := 64 * 1024
 
 const SaveStatus := GFSaveBackend.LoadStatus
 const SettingsStatus := GFSettingsFile.LoadStatus
 
 var _args: Dictionary[String, String] = {}
 var _out: FileAccess
+var _ack: FileAccess
+var _web := OS.has_feature("web")
 var _save: GFSave
 var _settings: GFSettings
 var _hero: Node
@@ -25,16 +33,20 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		var parts := arg.trim_prefix("--").split("=", true, 1)
 		_args[parts[0]] = parts[1] if parts.size() > 1 else ""
-	_out = FileAccess.open(_args.get("out", "user://report.txt"), FileAccess.WRITE)
+	if not _web:
+		_out = FileAccess.open(_args.get("out", "user://report.txt"), FileAccess.WRITE)
 	var phase: String = _args.get("phase", "")
 	if phase == "first":
 		_wipe()
-	if phase == "kill":
-		_kill_loop()
+	if phase in ["kill", "once"]:
+		_write_until_killed(phase)
 		return
 	_start_addons()
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if _web:
+		# Godot cannot quit while the browser is still starting its audio.
+		await get_tree().create_timer(1.0).timeout
 	match phase:
 		"first":
 			_first_run()
@@ -43,6 +55,17 @@ func _ready() -> void:
 		"cases":
 			_save_cases()
 			_settings_cases()
+		"pending":
+			# Changes that are still waiting to be saved when the tab closes.
+			_settings.set_value(&"audio/master", 0.5)
+			_hero.items = ["pending"] as Array[String]
+			_save.request_autosave()
+			_info("done", phase)
+			return
+		"pending_check":
+			_info("closing the tab with an autosave pending", "saved" if _save.has_slot(&"autosave") else "lost")
+			_info("closing the tab with a setting pending",
+				"saved" if _settings.last_load_status == SettingsStatus.LOADED else "lost")
 		_:
 			_check("known phase", false)
 	_info("done", phase)
@@ -71,13 +94,14 @@ func _first_run() -> void:
 
 ## The same player comes back.
 func _second_run() -> void:
-	_check("restart: settings loaded", _settings.last_load_status == SettingsStatus.LOADED)
-	_check("restart: pending setting was written on quit", _settings.get_value(&"audio/master") == 0.25)
+	_check_pending("restart: pending setting was written on quit",
+		_settings.last_load_status == SettingsStatus.LOADED and _settings.get_value(&"audio/master") == 0.25)
 	_check("restart: slot loads", _save.load_slot(&"slot1") == OK)
 	_check("restart: values and types kept", _hero.pos == Vector2(1.5, -2) and _hero.tint == Color(0.25, 0.5, 0.75)
 		and _hero.items == ["key", "ñandú 🗝"])
-	_check("restart: pending autosave was written on quit", _save.load_slot(&"autosave") == OK and _hero.items.has("late"))
-	_check("restart: slots listed", _save.list_slots().size() == 2)
+	var autosaved: bool = _save.load_slot(&"autosave") == OK and _hero.items.has("late")
+	_check_pending("restart: pending autosave was written on quit", autosaved)
+	_check("restart: slots listed", _save.list_slots().size() == (2 if autosaved else 1))
 	_check("restart: slot meta readable", _save.read_slot_meta(&"slot1").get("slot") == &"slot1")
 	_set_hero(Vector2(9, 9), Color.RED, [])
 	_check("restart: existing slot replaced", _save.save_slot(&"slot1") == OK)
@@ -232,59 +256,96 @@ func _settings_cases() -> void:
 
 
 ## Checks what the previous kill left behind, then writes without stopping until
-## run.py kills the process. Every finished write is recorded in --ack, so the
-## next process knows the oldest save the player may find.
-func _kill_loop() -> void:
+## the process or the tab is killed. Every finished write is recorded, so the next
+## run knows the oldest save the player may find. "once" writes a single small save.
+func _write_until_killed(phase: String) -> void:
+	var saved := int(_args.get("saved", "0"))
+	var configured := int(_args.get("configured", "0"))
+	if not _web:
+		if FileAccess.file_exists(_args.ack):
+			for line in FileAccess.get_file_as_string(_args.ack).split("\n", false):
+				# A line cut by the kill has no end mark.
+				if not line.ends_with(";"):
+					continue
+				if line.begins_with("save"):
+					saved = maxi(saved, int(line.get_slice(" ", 1)))
+				elif line.begins_with("settings"):
+					configured = maxi(configured, int(line.get_slice(" ", 1)))
+		else:
+			_wipe()
 	var backend := GFSaveFileBackend.new()
 	backend.directory = "user://kill"
 	var path := "user://kill_settings.cfg"
-	var saved := 0
-	var configured := 0
-	if FileAccess.file_exists(_args.ack):
-		for line in FileAccess.get_file_as_string(_args.ack).split("\n", false):
-			# A line cut by the kill has no end mark.
-			if line.ends_with(";"):
-				saved = maxi(saved, int(line.get_slice(" ", 1))) if line.begins_with("save") else saved
-				configured = maxi(configured, int(line.get_slice(" ", 1))) if line.begins_with("settings") else configured
-	else:
-		_wipe()
 	var next := maxi(saved, configured) + 1
 	if saved > 0:
-		var r := backend.read(&"s")
-		var n: int = r.data.get("n", -1)
-		_info("write in progress", "yes" if FileAccess.file_exists("user://kill/s.save.tmp") or FileAccess.file_exists(path + ".tmp")
-			or FileAccess.file_exists("user://kill/s.meta.tmp") else "no")
-		_info("save status", SaveStatus.keys()[r.status])
-		_check("kill: save readable", r.status in [SaveStatus.OK, SaveStatus.RECOVERED_FROM_BACKUP])
-		_check("kill: no finished save lost", n >= saved)
-		_check("kill: save is whole", r.data.get("blob") == _blob(n))
-		_info("save meta", "readable" if backend.read_meta(&"s").has("n") else "missing")
-		next = maxi(next, n + 1)
+		next = maxi(next, _check_save_after_kill(backend, saved) + 1)
 	if configured > 0:
-		var r := GFSettingsFile.read(path)
-		var cf: ConfigFile = r.config if r.config != null else ConfigFile.new()
-		var n: int = cf.get_value("a", "n", -1)
-		_info("settings status", SettingsStatus.keys()[r.status])
-		_check("kill: settings readable", r.status in [SettingsStatus.LOADED, SettingsStatus.RESTORED_FROM_BACKUP])
-		_check("kill: no finished settings lost", n >= configured)
-		_check("kill: settings are whole", cf.get_value("z", "n", -2) == n)
-		next = maxi(next, n + 1)
-	_info("done", "kill")
-	var ack := FileAccess.open(_args.ack, FileAccess.WRITE)
-	ack.store_string("save %d ;\nsettings %d ;\n" % [saved, configured])
-	ack.flush()
+		next = maxi(next, _check_settings_after_kill(path, configured) + 1)
+	if not _web:
+		_ack = FileAccess.open(_args.ack, FileAccess.WRITE)
+		_record("save", saved)
+		_record("settings", configured)
+	_info("done", phase)
+	var size := SMALL_BLOB_SIZE if phase == "once" else (WEB_BLOB_SIZE if _web else BLOB_SIZE)
 	while true:
-		if backend.write(&"s", {"n": next, "blob": _blob(next)}, {"n": next}) == OK:
-			ack.store_string("save %d ;\n" % next)
-			ack.flush()
+		if backend.write(&"s", {"n": next, "blob": _blob(next, size)}, {"n": next}) == OK:
+			_record("save", next)
 		var cf := ConfigFile.new()
 		cf.set_value("a", "n", next)
-		cf.set_value("m", "filler", "x".repeat(1024 * 1024))
+		cf.set_value("m", "filler", "x".repeat(size / 8))
 		cf.set_value("z", "n", next)
 		if GFSettingsFile.write(cf, path) == OK:
-			ack.store_string("settings %d ;\n" % next)
-			ack.flush()
+			_record("settings", next)
 		next += 1
+		if phase == "once":
+			return
+		if _web:
+			await get_tree().process_frame
+
+
+func _check_save_after_kill(backend: GFSaveFileBackend, saved: int) -> int:
+	_info("write in progress", "yes" if FileAccess.file_exists("user://kill/s.save.tmp") or FileAccess.file_exists("user://kill/s.meta.tmp")
+		or FileAccess.file_exists("user://kill_settings.cfg.tmp") else "no")
+	var r := backend.read(&"s")
+	var n: int = r.data.get("n", 0)
+	_info("save status", SaveStatus.keys()[r.status])
+	_info("save meta", "readable" if backend.read_meta(&"s").has("n") else "missing")
+	if _web and r.status == SaveStatus.MISSING:
+		_check("kill: no stored save lost", int(_args.get("stored", "0")) == 0)
+	else:
+		_check("kill: save readable", r.status in [SaveStatus.OK, SaveStatus.RECOVERED_FROM_BACKUP])
+		var blob: PackedByteArray = r.data.get("blob", PackedByteArray())
+		_check("kill: save is whole", not blob.is_empty() and blob == _blob(n, blob.size()))
+		if _web:
+			_check("kill: no stored save lost", n >= int(_args.get("stored", "0")))
+	if _web:
+		# The browser stores files later, so a finished write can still be lost.
+		_info("stored", str(n))
+	else:
+		_check("kill: no finished save lost", n >= saved)
+	return n
+
+
+func _check_settings_after_kill(path: String, configured: int) -> int:
+	var r := GFSettingsFile.read(path)
+	var cf: ConfigFile = r.config if r.config != null else ConfigFile.new()
+	var n: int = cf.get_value("a", "n", 0)
+	_info("settings status", SettingsStatus.keys()[r.status])
+	if _web and r.status == SettingsStatus.NO_FILE:
+		return 0
+	_check("kill: settings readable", r.status in [SettingsStatus.LOADED, SettingsStatus.RESTORED_FROM_BACKUP])
+	_check("kill: settings are whole", cf.get_value("z", "n", -2) == n)
+	if not _web:
+		_check("kill: no finished settings lost", n >= configured)
+	return n
+
+
+func _record(what: String, n: int) -> void:
+	if _web:
+		print("ACK %s %d" % [what, n])
+		return
+	_ack.store_string("%s %d ;\n" % [what, n])
+	_ack.flush()
 
 
 # --- Setup ---
@@ -349,9 +410,9 @@ func _wipe() -> void:
 			DirAccess.remove_absolute("user://" + file)
 
 
-func _blob(n: int) -> PackedByteArray:
+func _blob(n: int, size: int) -> PackedByteArray:
 	var part := ("%08d" % n).sha256_buffer()
-	while part.size() < BLOB_SIZE:
+	while part.size() < size:
 		part.append_array(part)
 	return part
 
@@ -370,11 +431,21 @@ func _check(what: String, ok: bool) -> void:
 	_line(("PASS " if ok else "FAIL ") + what)
 
 
+## Something the addons write when the game quits. Godot copies the files to the
+## browser before the nodes leave the tree, so on the Web this is only reported.
+func _check_pending(what: String, ok: bool) -> void:
+	if _web:
+		_info(what, "yes" if ok else "no")
+	else:
+		_check(what, ok)
+
+
 func _info(what: String, value: String) -> void:
 	_line("INFO %s\t%s" % [what, value])
 
 
 func _line(text: String) -> void:
 	print(text)
-	_out.store_line(text)
-	_out.flush()
+	if _out != null:
+		_out.store_line(text)
+		_out.flush()
