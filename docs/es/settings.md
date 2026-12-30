@@ -213,8 +213,8 @@ Un archivo sin versión cuenta como versión 0.
 > opciones.
 
 > Nota de plataformas: reemplazar el archivo con rename está verificado en macOS y en la
-> Web (Chromium y WebKit), y en el emulador de Android. Windows, Linux, iOS y los
-> teléfonos reales todavía no; si el rename falla, el archivo anterior se borra
+> Web (Chromium y WebKit), en el emulador de Android y en el simulador de iOS. Windows,
+> Linux y los teléfonos reales todavía no; si el rename falla, el archivo anterior se borra
 > y se reintenta solo cuando la copia de backup salió bien.
 
 ## Appliers

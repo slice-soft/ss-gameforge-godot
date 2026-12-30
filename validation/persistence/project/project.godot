@@ -6,6 +6,7 @@ config/name="GameForge persistence validation"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="gameforge_persistence_validation"
 run/main_scene="res://main.tscn"
+config/icon="res://icon.svg"
 run/flush_stdout_on_print=true
 
 [editor_plugins]

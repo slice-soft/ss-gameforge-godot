@@ -12,6 +12,8 @@ extends Node
 ##
 ## On Android run_android.py starts it. Godot takes no arguments from outside there,
 ## so they come in a system property, and the results go to the system log.
+##
+## The iOS simulator shares the disk of the Mac, so run.py works as on desktop.
 
 const SAVES := "user://saves"
 const SETTINGS := "user://settings.cfg"
@@ -87,7 +89,15 @@ func _ready() -> void:
 		_:
 			_check("known phase", false)
 	_info("done", phase)
-	get_tree().quit()
+	# iOS does not let a game close itself: run.py leaves it as a player would.
+	if not OS.has_feature("ios"):
+		get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	# Tells run.py that the system has sent the game to the background.
+	if what == NOTIFICATION_APPLICATION_PAUSED and _out != null:
+		_line("PAUSED")
 
 
 # --- Phases ---
