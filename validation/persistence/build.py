@@ -132,6 +132,15 @@ def build_for_simulator(exported, app, library):
     shutil.copytree(built, app, symlinks=True)
 
 
+def godot(*command, **options):
+    """Runs the editor, again if it crashed, as 4.5 has done in CI."""
+    result = subprocess.run(command, **options)
+    if result.returncode < 0:
+        print(f"Godot crashed (signal {-result.returncode}), trying again", flush=True)
+        result = subprocess.run(command, **options)
+    result.check_returncode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", default="godot")
@@ -157,7 +166,7 @@ def main():
     for platform in args.platforms:
         shutil.copy2(cache / TARGETS[platform][0], project / "templates")
 
-    subprocess.run([args.godot, "--headless", "--path", project, "--import"], check=True)
+    godot(args.godot, "--headless", "--path", project, "--import")
     for platform in args.platforms:
         target = out / platform / TARGETS[platform][1]
         shutil.rmtree(target.parent, ignore_errors=True)
@@ -166,9 +175,8 @@ def main():
         if platform == "ios":
             exported = target.parent / "xcode" / "validation.ipa"
             exported.parent.mkdir()
-        subprocess.run(
-            [args.godot, "--headless", "--path", project, "--export-release", platform, exported],
-            check=True,
+        godot(
+            args.godot, "--headless", "--path", project, "--export-release", platform, exported,
             env=android_environment(version, out) if platform == "android" else None,
         )
         if platform == "ios":

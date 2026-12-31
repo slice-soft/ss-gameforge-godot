@@ -62,11 +62,11 @@ class Simulator:
         self.device = self.simctl("create", "gameforge-persistence", model)
         atexit.register(self.delete)
         self.simctl("bootstatus", self.device, "-b", timeout=600)
-        self.simctl("install", self.device, app)
+        self.simctl("install", self.device, app, timeout=600)  # slow in CI, right after booting
         booted = json.loads(self.simctl("list", "-j", "devices", self.device))["devices"]
         self.runtime = next(name for name, devices in booted.items() if devices).rsplit(".", 1)[1]
 
-    def simctl(self, *command, timeout=120):
+    def simctl(self, *command, timeout=300):
         result = subprocess.run(["xcrun", "simctl", *command], capture_output=True, text=True, timeout=timeout)
         if result.returncode:
             raise SystemExit(f"simctl {command[0]}: {result.stderr}")
