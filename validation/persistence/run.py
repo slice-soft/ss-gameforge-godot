@@ -49,7 +49,7 @@ class SimulatorGame:
         if self.poll() is None:
             os.kill(self.pid, signal.SIGKILL)
 
-    def wait(self, timeout=10):
+    def wait(self, timeout=SIMULATOR_TIMEOUT):
         deadline = time.monotonic() + timeout
         while self.poll() is None:
             if time.monotonic() > deadline:
@@ -63,7 +63,7 @@ class Simulator:
         self.second_tries = 0
         self.device = self.simctl("create", "gameforge-persistence", model)
         atexit.register(self.delete)
-        self.simctl("bootstatus", self.device, "-b", timeout=600)
+        self.simctl("bootstatus", self.device, "-b", timeout=1200)
         self.simctl("install", self.device, app, timeout=600)  # slow in CI, right after booting
         booted = json.loads(self.simctl("list", "-j", "devices", self.device))["devices"]
         self.runtime = next(name for name, devices in booted.items() if devices).rsplit(".", 1)[1]
@@ -103,7 +103,7 @@ class Simulator:
         """
         self.simctl("launch", self.device, "com.apple.Preferences")
         start = time.monotonic()
-        while "PAUSED" not in read(out) and time.monotonic() - start < 20:
+        while "PAUSED" not in read(out) and time.monotonic() - start < SIMULATOR_TIMEOUT:
             time.sleep(0.02)
         paused = time.monotonic() - start if "PAUSED" in read(out) else None
         time.sleep(0.5)
