@@ -1,0 +1,92 @@
+name: Persistence validation
+
+# Exports a small game that uses Save and Settings, then runs that export on
+# Windows, Linux and macOS, killing it while it writes. See validation/persistence.
+on:
+  pull_request:
+    paths:
+      - "addons/ss-gameforge-save/**"
+      - "addons/ss-gameforge-settings/**"
+      - "addons/ss-gameforge-singleton/**"
+      - "validation/persistence/**"
+      - ".github/workflows/persistence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: persistence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    name: Export (Godot ${{ matrix.godot }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.5", "4.7.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and its export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: persistence-godot-${{ matrix.godot }}-${{ hashFiles('validation/persistence/build.py') }}
+
+      - name: Install Godot
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          if [ ! -x godot ]; then
+            name="Godot_v${{ matrix.godot }}-stable_linux.x86_64"
+            curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/$name.zip"
+            unzip -q godot.zip && mv "$name" godot && rm godot.zip
+          fi
+
+      - name: Export
+        run: python3 validation/persistence/build.py --godot ~/godot/godot --templates ~/godot/templates --out build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: persistence-${{ matrix.godot }}
+          path: |
+            build/linux
+            build/windows
+            build/macos
+          retention-days: 7
+
+  run:
+    name: ${{ matrix.os }} (Godot ${{ matrix.godot }})
+    needs: export
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        godot: ["4.5", "4.7.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: persistence-${{ matrix.godot }}
+          path: build
+
+      - name: Run
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)
+              game=build/linux/validation.x86_64
+              chmod +x "$game" ;;
+            Windows)
+              game=build/windows/validation.exe ;;
+            macOS)
+              ditto -x -k build/macos/validation.zip build/app
+              game=$(find build/app -path '*/Contents/MacOS/*' -type f | head -1) ;;
+          esac
+          python3 validation/persistence/run.py "$game" --cycles 40 --summary "$GITHUB_STEP_SUMMARY"
