@@ -67,6 +67,14 @@
       "extra-files": ["plugin.cfg"],
       "pull-request-title-pattern": "chore(main): release ${version}",
       "initial-version": "0.1.0"
+    },
+    "addons/ss-gameforge-save-savekit": {
+      "release-type": "simple",
+      "component": "ss-gameforge-save-savekit",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["plugin.cfg"],
+      "pull-request-title-pattern": "chore(main): release ${version}",
+      "initial-version": "0.1.0"
     }
   }
 }
