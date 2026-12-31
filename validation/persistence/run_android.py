@@ -26,7 +26,7 @@ class Device:
     def __init__(self, serial):
         sdk = pathlib.Path(os.environ.get("ANDROID_HOME", ""), "platform-tools", "adb")
         self.adb = [shutil.which("adb") or str(sdk)] + (["-s", serial] if serial else [])
-        self.runs = 0
+        self.runs = self.started = self.second_tries = 0
         self.lines, self.log = [], collections.deque(maxlen=60)
 
     def run(self, *command, check=True):
@@ -52,12 +52,41 @@ class Device:
                 self.log.append(line)
                 if line.startswith("RUN "):  # drops what an older process still had to say
                     current = line == f"RUN {self.runs}"
+                    if current:
+                        self.started = self.runs
                 elif current:
                     self.lines.append(line)
 
         threading.Thread(target=read, daemon=True).start()
 
+    def install(self, apk, *options):
+        """A device that has just booted can fail to install for a while."""
+        for tries_left in (2, 1, 0):
+            result = subprocess.run(
+                [*self.adb, "install", *options, str(apk)], capture_output=True, text=True, timeout=300,
+            )
+            if result.returncode == 0:
+                return
+            output = result.stdout + result.stderr
+            if "INSTALL_" in output or not tries_left:  # the device answered no, or never answers
+                raise SystemExit(f"adb install: {output}")
+            print(f"adb install failed, trying again: {output}", flush=True)
+            time.sleep(10)
+
     def start(self, phase, how=""):
+        """Starts the game, twice if the system closed it before it ran any code.
+
+        That happens on a device that has just booted, and says nothing about the
+        saves, which the second try still checks.
+        """
+        self.launch(phase, how)
+        if not self.wait(lambda: self.started == self.runs):
+            print(f"{phase}: the game did not start, trying again", *self.log, sep="\n  ", flush=True)
+            self.second_tries += 1
+            self.stop()
+            self.launch(phase, how)
+
+    def launch(self, phase, how):
         self.runs += 1
         self.lines = []
         self.shell(f"setprop debug.gameforge.args '--phase={phase} --run={self.runs} --how={how.replace(' ', '_')}'")
@@ -139,6 +168,7 @@ def main():
             f"Asked to kill the game {args.cycles} times while writing.",
             "",
             *[f"- ❌ {name} (×{count})" for name, count in failed.items()],
+            *([f"- times the game needed a second try to start: {device.second_tries}"] if device.second_tries else []),
             *[f"- after a kill, {name} ×{count}" for name, count in sorted(left_by_kill.items())],
             "",
             "<details><summary>Checks</summary>",
@@ -156,7 +186,7 @@ def main():
         sys.exit(1 if failed else 0)
 
     device.run("uninstall", PACKAGE, check=False)
-    device.run("install", str(args.apk))
+    device.install(args.apk)
     device.follow_log()
     try:
         for phase in ("first", "second", "cases"):
@@ -176,7 +206,7 @@ def main():
             time.sleep(1.5)
             device.stop()
             run_to_the_end("pending_check", how)
-        device.run("install", "-r", str(args.apk))
+        device.install(args.apk, "-r")
         run_to_the_end("pending_check", "game updated")
 
         chance = random.Random(args.seed)
