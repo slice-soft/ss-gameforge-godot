@@ -9,6 +9,7 @@ each platform to check that a player's data survives (#145).
 | `build.py` | Copies the addons of this checkout into the project and exports it. |
 | `run.py` | Runs the export, kills it while it writes, and reports. |
 | `run_web.py` | The same for the Web export, in a real browser. |
+| `run_android.py` | The same for the Android export, on an emulator or a phone. |
 
 ## What it checks
 
@@ -39,8 +40,18 @@ pip install playwright psutil && playwright install
 python3 run_web.py /tmp/persistence/web --browser chromium
 ```
 
-`.github/workflows/persistence.yml` does this on Windows, Linux, macOS and the Web with Godot 4.5
-and 4.7.2.
+For Android, set `ANDROID_HOME` (with build-tools) and `JAVA_HOME`, export with
+`--platforms android`, and turn on an emulator or connect a phone with USB debugging:
+
+```bash
+python3 run_android.py /tmp/persistence/android/validation.apk
+```
+
+It also closes the game as a player does (home and back buttons) with changes pending, and installs
+an update over it. The game is uninstalled at the end.
+
+`.github/workflows/persistence.yml` does this on Windows, Linux, macOS, the Web and an Android
+emulator with Godot 4.5 and 4.7.2.
 
 ## The Web is different
 
@@ -59,6 +70,8 @@ Godot writes files in memory and copies them to the browser (IndexedDB) from the
 - **Power loss.** Killing the process leaves the data the system already accepted. A power cut
   can lose it, because Godot does not expose a way to force it to disk.
 - **Every disk.** It uses the disk of each machine, not network or synced folders.
-- **Safari itself, and phones.** WebKit is its engine, not the application. Private windows and the
+- **Real phones.** An emulator runs the real Android system on a computer's disk. It does not show
+  what a manufacturer changes: battery savers that kill games, slow or full storage.
+- **Safari itself.** WebKit is its engine, not the application. Private windows and the
   browser deleting old data are not tested.
-- **Android and iOS.** Not covered yet.
+- **iOS.** Not covered yet.
