@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0-rc.1](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-save-v0.1.0...ss-gameforge-save-v0.2.0-rc.1) (2026-12-31)
+
+
+### Features
+
+* **save:** checksum for binary saves ([#142](https://github.com/slice-soft/ss-gameforge-godot/issues/142)) ([#193](https://github.com/slice-soft/ss-gameforge-godot/issues/193)) ([b6ffff8](https://github.com/slice-soft/ss-gameforge-godot/commit/b6ffff8121a177a3901e595077e4e6d638f6f01c))
+
 ## [0.1.0-rc.2](https://github.com/slice-soft/ss-gameforge-godot/compare/ss-gameforge-save-v0.1.0-rc.1...ss-gameforge-save-v0.1.0-rc.2) (2026-12-12)
 
 
