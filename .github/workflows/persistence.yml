@@ -127,7 +127,14 @@ jobs:
           python -m playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run
+        if: matrix.browser != 'firefox'
         run: python validation/persistence/run_web.py build/web --browser ${{ matrix.browser }} --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Run on a virtual screen
+        if: matrix.browser == 'firefox'
+        run: |
+          sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libegl1
+          xvfb-run -a python validation/persistence/run_web.py build/web --browser firefox --headed --summary "$GITHUB_STEP_SUMMARY"
 
   android:
     name: Android API ${{ matrix.api }} emulator (Godot ${{ matrix.godot }})
