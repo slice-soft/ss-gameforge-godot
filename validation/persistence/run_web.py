@@ -74,7 +74,11 @@ class Browser:
 
     def __init__(self, playwright, name, profile, url):
         self.type, self.profile, self.url = getattr(playwright, name), profile, url
-        self.options = {"args": ["--enable-unsafe-swiftshader"]} if name == "chromium" else {}
+        # Godot needs WebGL 2, which they turn off on a machine without a graphics card.
+        self.options = {
+            "chromium": {"args": ["--enable-unsafe-swiftshader"]},
+            "firefox": {"firefox_user_prefs": {"webgl.force-enabled": True}},
+        }.get(name, {})
         self.context = self.page = None
         self.version = "?"
         self.lines = []
