@@ -30,6 +30,7 @@ from playwright.sync_api import sync_playwright
 TIMEOUT = 60
 DELAYS = [0, 50, 100, 250, 500, 1000]  # milliseconds between saving and the kill
 REPEATS = 4
+RESULTS = ("PASS ", "FAIL ", "INFO ", "ACK ")  # what the game prints
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -59,8 +60,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # Killing the browser cuts its downloads.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 class Browser:
     """A browser with a profile on disk, so storage survives closing or killing it."""
+
+    second_tries = 0  # by all of them
 
     def __init__(self, playwright, name, profile, url):
         self.type, self.profile, self.url = getattr(playwright, name), profile, url
@@ -70,6 +80,22 @@ class Browser:
         self.lines = []
 
     def open(self, phase, **values):
+        """Opens the game, twice if it did not start.
+
+        Sometimes the engine hangs in a browser that was just killed, before any
+        code of the game runs. That says nothing about the saves, which the second
+        try still checks.
+        """
+        self.load(phase, **values)
+        started = self.wait_for(lambda lines: any(line.startswith(RESULTS) for line in lines))
+        if started or any(line.startswith("SCRIPT ERROR") for line in self.lines):
+            return
+        print(f"{phase}: the game did not start, trying again", *self.lines, sep="\n  ", flush=True)
+        Browser.second_tries += 1
+        self.kill()
+        self.load(phase, **values)
+
+    def load(self, phase, **values):
         if self.context is None:
             before = {p.pid for p in psutil.Process().children(recursive=True)}
             self.context = self.type.launch_persistent_context(self.profile, headless=True, **self.options)
@@ -126,7 +152,7 @@ def main():
     args = parser.parse_args()
 
     handler = functools.partial(Handler, directory=str(args.export.resolve()))
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    server = Server(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{server.server_port}"
 
@@ -235,6 +261,7 @@ def main():
         "",
         *[f"- ❌ {name} (×{count})" for name, count in failed.items()],
         *[f"- {name}: **{value}**" for name, value in info.items() if name.startswith(("closing", "restart"))],
+        *([f"- times the game needed a second try to start: {Browser.second_tries}"] if Browser.second_tries else []),
         f"- finished saves missing after closing while writing: {sorted(lost)}",
         *[f"- after a kill, {name} ×{count}" for name, count in sorted(left.items())],
         "",
