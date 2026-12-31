@@ -105,7 +105,8 @@ jobs:
         godot: ["4.5", "4.7.2"]
         browser: [chromium, firefox, webkit]
         include:
-          - os: ubuntu-latest
+          # Not ubuntu-latest: Playwright only supports the versions it knows.
+          - os: ubuntu-24.04
           # The closest to Safari.
           - browser: webkit
             os: macos-latest
