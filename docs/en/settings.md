@@ -203,8 +203,12 @@ A file without a version counts as version 0.
 | `CORRUPT_USING_DEFAULTS` | The file was damaged and there was no backup: defaults. |
 | `NEWER_VERSION` | The file came from a newer schema version, or a migration was missing. Either way it is read best-effort and copied to `.v<N>` before the first save. |
 
-> Platform note: replacing the file by rename is verified on macOS. Windows, Linux,
-> mobile and Web are not verified yet; if the rename fails, the old file is removed and
+> On the Web, Godot copies files to the browser's storage a moment after each write. A
+> change made just before the tab closes, or still pending when the game quits, is lost.
+> Call `save_now()` when the player leaves the options menu.
+
+> Platform note: replacing the file by rename is verified on macOS and on the Web
+> (Chromium and WebKit). Windows, Linux and mobile are not verified yet; if the rename fails, the old file is removed and
 > the rename is retried only when the backup copy succeeded.
 
 ## Appliers

@@ -69,6 +69,8 @@ def main():
                 game.kill()
                 code = "timeout"
             collect(phase, code)
+            if code != 0:
+                sys.exit(1)  # nothing else can work
 
         chance = random.Random(args.seed)
         for cycle in range(args.cycles + 1):  # the last process checks the last kill

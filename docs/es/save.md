@@ -248,6 +248,18 @@ Un guardado de una versión más nueva se rechaza (`failed` con `ERR_FILE_UNRECO
 Para guardar en otro lugar (una API de plataforma, la nube), extiende `GFSaveBackend`
 y asígnalo a `GFSave.i.backend`.
 
+### En la Web
+
+Godot mantiene `user://` en memoria y lo copia al almacenamiento del navegador un momento
+después de cada escritura. Un guardado que devolvió `OK` se pierde si la pestaña se cierra
+antes de que termine esa copia, pero los archivos ya almacenados siguen enteros.
+
+- Un autoguardado pendiente **no** se conserva al cerrar la pestaña ni al salir del juego.
+  Llama a `save_slot()` en los momentos importantes (un checkpoint, el final de un nivel)
+  y usa un `autosave_delay` corto.
+- No le digas al jugador que ya puede cerrar la pestaña justo después de guardar. Espera
+  antes al menos un segundo; un equipo ocupado necesita más. Godot no avisa cuándo termina la copia.
+
 ## Overlay de depuración
 
 Agrega un `GFSaveOverlay` (un `CanvasLayer`) en cualquier parte de la escena en juego.

@@ -244,6 +244,18 @@ A save from a newer version is refused (`failed` with `ERR_FILE_UNRECOGNIZED`).
 To store saves elsewhere (a platform API, the cloud), extend `GFSaveBackend` and
 assign it to `GFSave.i.backend`.
 
+### On the Web
+
+Godot keeps `user://` in memory and copies it to the browser's storage a moment after
+each write. A save that returned `OK` is lost if the tab closes before that copy ends,
+but the files already stored stay whole.
+
+- A pending autosave is **not** kept when the tab closes or the game quits. Call
+  `save_slot()` at the moments that matter (a checkpoint, the end of a level), and
+  use a short `autosave_delay`.
+- Do not tell the player that it is safe to close the tab right after saving. Wait at
+  least a second first; a busy device needs longer. Godot gives no signal when the copy ends.
+
 ## Debug overlay
 
 Add a `GFSaveOverlay` (a `CanvasLayer`) anywhere in the running scene. It shows the

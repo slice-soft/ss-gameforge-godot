@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exports the validation game with the addons of this checkout.
 
-    python3 build.py --godot godot --out build [--platforms linux windows macos]
+    python3 build.py --godot godot --out build [--platforms linux windows macos web]
 
 The project is assembled in <out>/project, so nothing is written next to the
 sources. Only the needed export templates are downloaded, not the whole package.
@@ -20,6 +20,7 @@ TARGETS = {  # platform: (template, exported file)
     "linux": ("linux_release.x86_64", "validation.x86_64"),
     "windows": ("windows_release_x86_64.exe", "validation.exe"),
     "macos": ("macos.zip", "validation.zip"),
+    "web": ("web_nothreads_release.zip", "index.html"),
 }
 
 

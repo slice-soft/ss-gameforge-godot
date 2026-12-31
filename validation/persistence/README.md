@@ -8,6 +8,7 @@ each platform to check that a player's data survives (#145).
 | `project/` | The game. Each phase runs in its own process and writes PASS or FAIL lines. |
 | `build.py` | Copies the addons of this checkout into the project and exports it. |
 | `run.py` | Runs the export, kills it while it writes, and reports. |
+| `run_web.py` | The same for the Web export, in a real browser. |
 
 ## What it checks
 
@@ -30,11 +31,34 @@ python3 run.py /tmp/persistence/linux/validation.x86_64
 On macOS, unzip `validation.zip` and pass the executable inside `Contents/MacOS`. The game uses
 its own user folder, `gameforge_persistence_validation`, and clears its files on the first phase.
 
-`.github/workflows/persistence.yml` does this on Windows, Linux and macOS with Godot 4.5 and 4.7.2.
+For the Web, export with `--platforms web` and open it in Chromium, Firefox or WebKit (the engine
+of Safari):
+
+```bash
+pip install playwright psutil && playwright install
+python3 run_web.py /tmp/persistence/web --browser chromium
+```
+
+`.github/workflows/persistence.yml` does this on Windows, Linux, macOS and the Web with Godot 4.5
+and 4.7.2.
+
+## The Web is different
+
+Godot writes files in memory and copies them to the browser (IndexedDB) from the next frame on. So:
+
+- A write that returned `OK` can still be lost if the tab closes right away. The report shows how
+  often a save was kept, by the time between saving and the kill. That is a measurement of one
+  machine, not a promise, so it never fails the run.
+- What is still waiting to be saved when the game quits or the tab closes is lost. Godot copies the
+  files before the nodes leave the tree. This is reported too, not failed.
+- What must always hold, and does fail the run: every stored file is whole, and never older than one
+  already seen in the browser.
 
 ## What it does not prove
 
 - **Power loss.** Killing the process leaves the data the system already accepted. A power cut
   can lose it, because Godot does not expose a way to force it to disk.
 - **Every disk.** It uses the disk of each machine, not network or synced folders.
-- **Web, Android and iOS.** Not covered yet.
+- **Safari itself, and phones.** WebKit is its engine, not the application. Private windows and the
+  browser deleting old data are not tested.
+- **Android and iOS.** Not covered yet.
