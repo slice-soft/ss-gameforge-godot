@@ -258,7 +258,7 @@ antes de que termine esa copia, pero los archivos ya almacenados siguen enteros.
   Llama a `save_slot()` en los momentos importantes (un checkpoint, el final de un nivel)
   y usa un `autosave_delay` corto.
 - No le digas al jugador que ya puede cerrar la pestaña justo después de guardar. Espera
-  antes cerca de un segundo. Godot no avisa cuándo termina la copia.
+  antes al menos un segundo; un equipo ocupado necesita más. Godot no avisa cuándo termina la copia.
 
 ## Overlay de depuración
 

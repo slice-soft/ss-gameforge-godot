@@ -253,8 +253,8 @@ but the files already stored stay whole.
 - A pending autosave is **not** kept when the tab closes or the game quits. Call
   `save_slot()` at the moments that matter (a checkpoint, the end of a level), and
   use a short `autosave_delay`.
-- Do not tell the player that it is safe to close the tab right after saving. Wait about
-  a second first. Godot gives no signal when the copy ends.
+- Do not tell the player that it is safe to close the tab right after saving. Wait at
+  least a second first; a busy device needs longer. Godot gives no signal when the copy ends.
 
 ## Debug overlay
 
