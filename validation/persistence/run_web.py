@@ -72,13 +72,14 @@ class Browser:
 
     second_tries = 0  # by all of them
 
-    def __init__(self, playwright, name, profile, url):
+    def __init__(self, playwright, name, profile, url, headed):
         self.type, self.profile, self.url = getattr(playwright, name), profile, url
         # Godot needs WebGL 2, which they turn off on a machine without a graphics card.
         self.options = {
             "chromium": {"args": ["--enable-unsafe-swiftshader"]},
             "firefox": {"firefox_user_prefs": {"webgl.force-enabled": True}},
         }.get(name, {})
+        self.options["headless"] = not headed
         self.context = self.page = None
         self.version = "?"
         self.lines = []
@@ -102,7 +103,7 @@ class Browser:
     def load(self, phase, **values):
         if self.context is None:
             before = {p.pid for p in psutil.Process().children(recursive=True)}
-            self.context = self.type.launch_persistent_context(self.profile, headless=True, **self.options)
+            self.context = self.type.launch_persistent_context(self.profile, **self.options)
             self.processes = [p for p in psutil.Process().children(recursive=True) if p.pid not in before]
         self.lines = []
         self.page = self.context.new_page()
@@ -150,6 +151,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("export", type=pathlib.Path)
     parser.add_argument("--browser", choices=["chromium", "firefox", "webkit"], default="chromium")
+    parser.add_argument("--headed", action="store_true", help="show the browser: Firefox on Linux needs a screen for WebGL")
     parser.add_argument("--cycles", type=int, default=20, help="how many times it is closed or killed while writing")
     parser.add_argument("--seed", type=int, default=145)
     parser.add_argument("--summary", type=pathlib.Path, help="append a Markdown report to this file")
@@ -191,7 +193,7 @@ def main():
     tmp = tempfile.mkdtemp()
     atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     with sync_playwright() as playwright:
-        browser = Browser(playwright, args.browser, f"{tmp}/main", url)
+        browser = Browser(playwright, args.browser, f"{tmp}/main", url, args.headed)
         for phase in ("first", "second", "cases"):
             browser.open(phase)
             finished = browser.wait_for(lambda lines: "EXIT" in lines)
@@ -202,7 +204,7 @@ def main():
 
         # Closing the tab while something is still waiting to be saved.
         browser.forget()
-        browser = Browser(playwright, args.browser, f"{tmp}/pending", url)
+        browser = Browser(playwright, args.browser, f"{tmp}/pending", url, args.headed)
         browser.open("pending")
         browser.wait_for(lambda lines: "INFO done\tpending" in lines)
         browser.page.wait_for_timeout(500)
@@ -213,7 +215,7 @@ def main():
         browser.forget()
 
         # Closed or killed while it writes without stopping.
-        browser = Browser(playwright, args.browser, f"{tmp}/kill", url)
+        browser = Browser(playwright, args.browser, f"{tmp}/kill", url, args.headed)
         saved = configured = stored = 0
         lost = []
         for cycle in range(args.cycles + 1):  # the last run checks the last kill
@@ -234,7 +236,7 @@ def main():
         browser.forget()
 
         # One small save, and the browser killed some time later.
-        browser = Browser(playwright, args.browser, f"{tmp}/once", url)
+        browser = Browser(playwright, args.browser, f"{tmp}/once", url, args.headed)
         kept = collections.Counter()
         saved = configured = stored = 0
         delay = None
