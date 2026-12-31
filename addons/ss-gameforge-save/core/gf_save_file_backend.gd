@@ -3,8 +3,9 @@
 ##
 ## A write goes to <file>.tmp first and replaces the file only once it is fully
 ## written; the previous save is kept as <slot>.save.bak. An unreadable save is
-## moved to <slot>.save.corrupt and the backup is tried. Files are never decoded
-## into Objects, so a shared or edited save cannot run code.
+## moved to <slot>.save.corrupt and the backup is tried. A BINARY save ends with a
+## checksum, so one that was damaged but still decodes is caught too. Files are
+## never decoded into Objects, so a shared or edited save cannot run code.
 class_name GFSaveFileBackend
 extends GFSaveBackend
 
@@ -12,6 +13,11 @@ enum Encoding {
 	BINARY,  ## Compact; var_to_bytes without objects.
 	TEXT,    ## Readable JSON (JSON.from_native) that keeps Vector2, Color and other types.
 }
+
+# Ends a BINARY file, after the SHA-256 of the data before it. bytes_to_var ignores
+# what follows the value, so versions without checksums still read these files.
+const _CHECKSUM_MARK := "GFSHA256"
+const _SHA256_SIZE := 32
 
 ## Folder of the save files.
 var directory: String = "user://saves"
@@ -100,11 +106,14 @@ func _meta_path(slot: StringName) -> String:
 	return directory.path_join(String(slot) + ".meta")
 
 
-# TEXT files start with "{" (JSON); anything else is read as binary.
+# TEXT files start with "{" (JSON); anything else is read as binary. TEXT has no
+# checksum: it is meant to be edited by hand.
 func _encode(d: Dictionary, enc: Encoding) -> PackedByteArray:
 	if enc == Encoding.TEXT:
 		return JSON.stringify(JSON.from_native(d, false), "\t").to_utf8_buffer()
-	return var_to_bytes(d)
+	var bytes := var_to_bytes(d)
+	bytes.append_array(_sha256(bytes) + _CHECKSUM_MARK.to_ascii_buffer())
+	return bytes
 
 
 func _decode_file(path: String) -> Variant:
@@ -122,7 +131,22 @@ func _decode_file(path: String) -> Variant:
 		if parsed == null:
 			return null
 		return JSON.to_native(parsed, false)
+	var mark := _CHECKSUM_MARK.to_ascii_buffer()
+	var data_size := bytes.size() - mark.size() - _SHA256_SIZE
+	# Saves from 0.1.0 have no checksum.
+	if data_size > 0 and bytes.slice(-mark.size()) == mark:
+		var data := bytes.slice(0, data_size)
+		if bytes.slice(data_size, data_size + _SHA256_SIZE) != _sha256(data):
+			return null
+		return bytes_to_var(data)
 	return bytes_to_var(bytes)
+
+
+static func _sha256(bytes: PackedByteArray) -> PackedByteArray:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(bytes)
+	return ctx.finish()
 
 
 func _safe_write(path: String, bytes: PackedByteArray, keep_backup: bool) -> Error:

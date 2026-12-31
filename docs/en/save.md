@@ -231,6 +231,11 @@ A save from a newer version is refused (`failed` with `ERR_FILE_UNRECOGNIZED`).
 - Every write goes to a `.tmp` file first and replaces the save only once it is
   complete. The previous save is kept as `.bak`.
 - An unreadable save is moved to `.corrupt` and the `.bak` is used.
+- A `BINARY` save ends with a SHA-256 checksum, so a damaged file that still decodes is
+  treated as unreadable instead of loading wrong values. Saves without a checksum
+  (0.1.0) still load, and get one the next time they are written. It detects damage,
+  not cheating: anyone can edit a save and compute it again. `TEXT` saves have none, so
+  you can edit them by hand.
 - `encoding`: `BINARY` (default) or `TEXT` (readable JSON that keeps `Vector2`,
   `Color` and other types).
 - Saves never hold Objects. Loading a file never creates one, so a shared or edited

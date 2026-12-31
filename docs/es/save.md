@@ -233,6 +233,12 @@ Un guardado de una versión más nueva se rechaza (`failed` con `ERR_FILE_UNRECO
 - Cada escritura va primero a un archivo `.tmp` y reemplaza el guardado solo cuando
   está completo. El guardado anterior queda como `.bak`.
 - Un guardado ilegible se mueve a `.corrupt` y se usa el `.bak`.
+- Un guardado `BINARY` termina con un checksum SHA-256, así que un archivo dañado que
+  todavía se puede decodificar se trata como ilegible en vez de cargar valores
+  erróneos. Los guardados sin checksum (0.1.0) se siguen cargando y lo reciben la
+  próxima vez que se escriben. Detecta daños, no trampas: cualquiera puede editar un
+  guardado y volver a calcularlo. Los guardados `TEXT` no lo llevan, para poder
+  editarlos a mano.
 - `encoding`: `BINARY` (por defecto) o `TEXT` (JSON legible que conserva `Vector2`,
   `Color` y otros tipos).
 - Los guardados nunca contienen Objects. Cargar un archivo nunca crea uno, así que un
