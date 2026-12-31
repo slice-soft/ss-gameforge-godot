@@ -241,7 +241,8 @@ A save from a newer version is refused (`failed` with `ERR_FILE_UNRECOGNIZED`).
 - Saves never hold Objects. Loading a file never creates one, so a shared or edited
   save cannot run code. Objects in saved data are dropped with a warning.
 
-To store saves elsewhere (a platform API, the cloud), extend `GFSaveBackend` and
+To continue on another device, use [Save Cloud](save-cloud.md). To replace files with other
+storage that answers at once, extend `GFSaveBackend` and
 assign it to `GFSave.i.backend`.
 
 ### On the Web

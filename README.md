@@ -36,6 +36,7 @@ GameForge is built around a few simple principles:
 - `ss-gameforge-dialogue`
 - `ss-gameforge-event-bus`
 - `ss-gameforge-save`
+- `ss-gameforge-save-cloud`
 - `ss-gameforge-save-savekit`
 - `ss-gameforge-settings`
 - `ss-gameforge-singleton`
@@ -156,6 +157,7 @@ Every addon has a reference page in both languages:
 | `ss-gameforge-event-bus` | [Event Bus](docs/en/event-bus.md) | [Event Bus](docs/es/event-bus.md) |
 | `ss-gameforge-settings` | [Settings](docs/en/settings.md) | [Settings](docs/es/settings.md) |
 | `ss-gameforge-save` | [Save](docs/en/save.md) | [Save](docs/es/save.md) |
+| `ss-gameforge-save-cloud` | [Save Cloud](docs/en/save-cloud.md) | [Save Cloud](docs/es/save-cloud.md) |
 | `ss-gameforge-save-savekit` | [Save for SaveKit](docs/en/save-savekit.md) | [Save para SaveKit](docs/es/save-savekit.md) |
 | `ss-gameforge-timers` | [Timers](docs/en/timers.md) | [Timers](docs/es/timers.md) |
 

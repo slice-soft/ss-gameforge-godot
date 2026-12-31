@@ -245,7 +245,8 @@ Un guardado de una versión más nueva se rechaza (`failed` con `ERR_FILE_UNRECO
   guardado compartido o editado no puede ejecutar código. Los Objects en los datos se
   descartan con un aviso.
 
-Para guardar en otro lugar (una API de plataforma, la nube), extiende `GFSaveBackend`
+Para continuar en otro dispositivo usa [Save Cloud](save-cloud.md). Para reemplazar los
+archivos por otro almacenamiento que responda de inmediato, extiende `GFSaveBackend`
 y asígnalo a `GFSave.i.backend`.
 
 ### En la Web

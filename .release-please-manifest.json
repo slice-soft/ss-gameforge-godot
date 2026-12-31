@@ -8,5 +8,6 @@
   "addons/ss-gameforge-settings": "0.1.0",
   "addons/ss-gameforge-timers": "0.1.0",
   "addons/ss-gameforge-save": "0.1.0",
-  "addons/ss-gameforge-save-savekit": "0.0.0"
+  "addons/ss-gameforge-save-savekit": "0.0.0",
+  "addons/ss-gameforge-save-cloud": "0.0.0"
 }
