@@ -1,0 +1,36 @@
+name: SaveKit adapter validation
+
+on:
+  pull_request:
+    paths:
+      - "addons/ss-gameforge-save/**"
+      - "addons/ss-gameforge-save-savekit/**"
+      - "addons/ss-gameforge-singleton/**"
+      - "validation/savekit/**"
+      - ".github/workflows/savekit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: SaveKit (Godot ${{ matrix.godot }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.5", "4.7.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot
+        run: |
+          name="Godot_v${{ matrix.godot }}-stable_linux.x86_64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/$name.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/$name" >> "$GITHUB_ENV"
+
+      - name: Validate
+        run: validation/savekit/run.sh
