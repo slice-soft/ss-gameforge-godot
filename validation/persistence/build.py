@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Exports the validation game with the addons of this checkout.
 
-    python3 build.py --godot godot --out build [--platforms linux windows macos web android]
+    python3 build.py --godot godot --out build [--platforms linux windows macos web android ios]
 
 The project is assembled in <out>/project, so nothing is written next to the
 sources. Only the needed export templates are downloaded, not the whole package.
-Android also needs ANDROID_HOME (with build-tools) and JAVA_HOME.
+Android also needs ANDROID_HOME (with build-tools) and JAVA_HOME. iOS is built for
+the simulator, only on a Mac with Xcode, and only when asked for. The official
+template runs on Intel simulators: for an Apple silicon one, compile Godot with
+"scons platform=ios arch=arm64 simulator=yes target=template_release" and pass the
+libgodot file with --ios-library.
 """
 import argparse
 import io
@@ -24,6 +28,7 @@ TARGETS = {  # platform: (template, exported file)
     "macos": ("macos.zip", "validation.zip"),
     "web": ("web_nothreads_release.zip", "index.html"),
     "android": ("android_release.apk", "validation.apk"),
+    "ios": ("ios.zip", "validation.app"),
 }
 
 
@@ -109,12 +114,40 @@ export/android/android_sdk_path = "{sdk}"
     }
 
 
+def build_for_simulator(exported, app, library):
+    """Godot leaves an Xcode project: compile it without a developer account."""
+    if library:
+        [target] = exported.glob("*.xcframework/*-simulator/libgodot.a")
+        shutil.copy2(library, target)
+    arch = "arm64" if library else "x86_64"
+    [project] = exported.glob("*.xcodeproj")
+    subprocess.run([
+        "xcodebuild", "-quiet", "-project", project, "-scheme", project.stem, "-configuration", "Release",
+        "-sdk", "iphonesimulator", "-destination", "generic/platform=iOS Simulator",
+        "-derivedDataPath", exported / "derived", f"ARCHS={arch}", "ONLY_ACTIVE_ARCH=NO", "EXCLUDED_ARCHS=",
+        "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER=",
+        "build",
+    ], check=True)
+    [built] = (exported / "derived").glob("Build/Products/Release-iphonesimulator/*.app")
+    shutil.copytree(built, app, symlinks=True)
+
+
+def godot(*command, **options):
+    """Runs the editor, again if it crashed, as 4.5 has done in CI."""
+    result = subprocess.run(command, **options)
+    if result.returncode < 0:
+        print(f"Godot crashed (signal {-result.returncode}), trying again", flush=True)
+        result = subprocess.run(command, **options)
+    result.check_returncode()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("build"))
     parser.add_argument("--templates", type=pathlib.Path, help="template cache (default: <out>/templates)")
-    parser.add_argument("--platforms", nargs="+", choices=TARGETS, default=list(TARGETS))
+    parser.add_argument("--platforms", nargs="+", choices=TARGETS, default=[t for t in TARGETS if t != "ios"])
+    parser.add_argument("--ios-library", type=pathlib.Path, help="libgodot compiled for the arm64 simulator")
     args = parser.parse_args()
 
     out = args.out.resolve()
@@ -133,19 +166,24 @@ def main():
     for platform in args.platforms:
         shutil.copy2(cache / TARGETS[platform][0], project / "templates")
 
-    subprocess.run([args.godot, "--headless", "--path", project, "--import"], check=True)
+    godot(args.godot, "--headless", "--path", project, "--import")
     for platform in args.platforms:
         target = out / platform / TARGETS[platform][1]
         shutil.rmtree(target.parent, ignore_errors=True)
         target.parent.mkdir(parents=True)
-        subprocess.run(
-            [args.godot, "--headless", "--path", project, "--export-release", platform, target],
-            check=True,
+        exported = target
+        if platform == "ios":
+            exported = target.parent / "xcode" / "validation.ipa"
+            exported.parent.mkdir()
+        godot(
+            args.godot, "--headless", "--path", project, "--export-release", platform, exported,
             env=android_environment(version, out) if platform == "android" else None,
         )
+        if platform == "ios":
+            build_for_simulator(exported.parent, target, args.ios_library)
         if not target.exists():
             raise SystemExit(f"{platform}: the export did not produce {target}")
-        print(f"{platform}: {target} ({target.stat().st_size // 1024 // 1024} MiB, Godot {full})", flush=True)
+        print(f"{platform}: {target} (Godot {full})", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 name: Persistence validation
 
 # Exports a small game that uses Save and Settings, then runs that export on
-# Windows, Linux, macOS, three browsers and an Android emulator, killing it while it writes. See validation/persistence.
+# Windows, Linux, macOS, three browsers, an Android emulator and an iOS simulator,
+# killing it while it writes. See validation/persistence.
 on:
   pull_request:
     paths:
@@ -168,3 +169,35 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: python3 validation/persistence/run_android.py build/android/validation.apk --cycles 20 --summary "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS simulator (Godot ${{ matrix.godot }})
+    # Godot's official template only runs on Intel simulators.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        godot: ["4.5", "4.7.2"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and its export template
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: persistence-godot-ios-${{ matrix.godot }}-${{ hashFiles('validation/persistence/build.py') }}
+
+      - name: Install Godot
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          if [ ! -d Godot.app ]; then
+            curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/${{ matrix.godot }}-stable/Godot_v${{ matrix.godot }}-stable_macos.universal.zip"
+            ditto -x -k godot.zip . && rm godot.zip
+          fi
+
+      - name: Export
+        run: python3 validation/persistence/build.py --godot ~/godot/Godot.app/Contents/MacOS/Godot --templates ~/godot/templates --out build --platforms ios
+
+      - name: Run
+        run: python3 validation/persistence/run.py build/ios/validation.app --ios-simulator "iPhone 16" --cycles 20 --summary "$GITHUB_STEP_SUMMARY"
