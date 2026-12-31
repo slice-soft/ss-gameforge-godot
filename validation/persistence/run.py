@@ -24,6 +24,7 @@ import tempfile
 import time
 
 TIMEOUT = 60
+SIMULATOR_TIMEOUT = 180  # the Intel runners in CI are slow
 BUNDLE = "studio.abeki.gameforge.persistence"
 
 
@@ -59,6 +60,7 @@ class SimulatorGame:
 class Simulator:
     def __init__(self, app, model):
         self.app = app
+        self.second_tries = 0
         self.device = self.simctl("create", "gameforge-persistence", model)
         atexit.register(self.delete)
         self.simctl("bootstatus", self.device, "-b", timeout=600)
@@ -72,7 +74,25 @@ class Simulator:
             raise SystemExit(f"simctl {command[0]}: {result.stderr}")
         return result.stdout.strip()
 
-    def start(self, arguments):
+    def start(self, arguments, out):
+        """Starts the game, twice if it never got to run its own code.
+
+        The first thing the game does is to create its report. Without one, what
+        happened says nothing about the saves, which the second try still checks.
+        """
+        game = self.launch(arguments)
+        deadline = time.monotonic() + SIMULATOR_TIMEOUT
+        while not out.exists() and game.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.02)
+        if not out.exists():
+            print(f"{arguments[0]}: the game did not start, trying again ({game.poll() or 'still running'})", flush=True)
+            self.second_tries += 1
+            game.kill()
+            game.wait()
+            game = self.launch(arguments)
+        return game
+
+    def launch(self, arguments):
         launched = self.simctl("launch", self.device, BUNDLE, "--", *arguments)
         return SimulatorGame(int(launched.rsplit(" ", 1)[1]))
 
@@ -116,7 +136,7 @@ def main():
             out.unlink(missing_ok=True)
             if simulator:
                 log.write_text("")
-                return simulator.start([f"--phase={phase}", f"--out={out}", f"--ack={ack}", f"--how={how}"])
+                return simulator.start([f"--phase={phase}", f"--out={out}", f"--ack={ack}", f"--how={how}"], out)
             command = [args.game.resolve(), "--headless", "--", f"--phase={phase}", f"--out={out}", f"--ack={ack}"]
             return subprocess.Popen(command, stdout=open(log, "w"), stderr=subprocess.STDOUT)
 
@@ -137,13 +157,14 @@ def main():
                         info[name] = value
             if f"INFO done\t{phase}" not in lines or code != 0:
                 failed[f"{phase}: the game did not finish (exit code {code})"] += 1
+                print(f"{phase}: the game did not finish (exit code {code}). Its report:", *lines, sep="\n  ")
                 print(log.read_text(encoding="utf-8", errors="replace")[-4000:])
 
         def play(phase, how=""):
             game = start(phase, how)
             code = 0
             if simulator:
-                deadline = time.monotonic() + TIMEOUT
+                deadline = time.monotonic() + SIMULATOR_TIMEOUT
                 while f"INFO done\t{phase}" not in read(out) and time.monotonic() < deadline and game.poll() is None:
                     time.sleep(0.05)
                 paused = simulator.leave(game, out)
@@ -172,7 +193,7 @@ def main():
         chance = random.Random(args.seed)
         for cycle in range(args.cycles + 1):  # the last process checks the last kill
             game = start("kill")
-            deadline = time.monotonic() + TIMEOUT
+            deadline = time.monotonic() + (SIMULATOR_TIMEOUT if simulator else TIMEOUT)
             while time.monotonic() < deadline and game.poll() is None:
                 # Its own checks are done and it has finished a few writes.
                 if "INFO done\tkill" in read(out) and len(read(ack)) > 6:
@@ -195,6 +216,7 @@ def main():
         f"The game was killed {args.cycles} times while writing.",
         "",
         *[f"- ❌ {name} (×{count})" for name, count in failed.items()],
+        *([f"- times the game needed a second try to start: {simulator.second_tries}"] if simulator and simulator.second_tries else []),
         *[f"- after a kill, {name} ×{count}" for name, count in sorted(left_by_kill.items())],
         *[f"- {name}: {value}" for name, value in info.items() if "file is open" in name],
         "",
